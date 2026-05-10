@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Fridge — Are Quantum PINNs Doing Anything?</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+:root{
+  --yellow:#FFCD00; --yellow-soft:#FFF4B8; --yellow-deep:#E6B800;
+  --ink:#0B0B0E; --ink-soft:#2B2B30;
+  --grey-1:#6E6E76; --grey-2:#B6B6BD; --grey-3:#ECECEE; --grey-4:#F7F7F8;
+  --white:#FFFFFF;
+  --shadow-md:0 6px 24px rgba(11,11,14,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--white);color:var(--ink);font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding-bottom:80px}
+.mono{font-family:'JetBrains Mono',monospace}
+
+.topbar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.85);backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--grey-3);padding:14px 32px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-name{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.brand-sub{font-size:12px;color:var(--grey-1);font-weight:500}
+.badges{display:flex;gap:8px}
+.badge{background:var(--ink);color:var(--white);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600}
+.badge.alt{background:var(--yellow);color:var(--ink)}
+
+.wrap{max-width:1320px;margin:0 auto;padding:32px}
+
+.hero{background:var(--ink);color:var(--white);border-radius:28px;padding:56px 48px;display:grid;grid-template-columns:1.4fr 1fr;gap:48px;margin-bottom:32px;position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;top:-120px;right:-120px;width:360px;height:360px;background:var(--yellow);border-radius:50%;opacity:.18;filter:blur(20px)}
+.hero-eyebrow{color:var(--yellow);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:16px}
+.hero h1{font-size:46px;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin-bottom:20px}
+.hero h1 em{color:var(--yellow);font-style:normal}
+.hero p{color:rgba(255,255,255,.7);line-height:1.6;font-size:16px;max-width:540px}
+.hero-answer{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:12px;align-self:center;position:relative;z-index:1}
+.hero-answer .label{font-size:12px;font-weight:700;color:var(--yellow);letter-spacing:.06em;text-transform:uppercase}
+.hero-answer .verdict{font-size:19px;font-weight:700;line-height:1.4}
+.hero-answer .desc{color:rgba(255,255,255,.65);font-size:13.5px;line-height:1.55}
+.hero-answer .desc b{color:var(--yellow);font-weight:700}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:32px}
+.kpi{background:var(--white);border:1px solid var(--grey-3);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:6px;transition:transform .15s ease, box-shadow .15s ease}
+.kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.kpi .k-label{font-size:11.5px;font-weight:700;color:var(--grey-1);text-transform:uppercase;letter-spacing:.05em}
+.kpi .k-value{font-size:26px;font-weight:800;letter-spacing:-.02em;font-family:'JetBrains Mono',monospace}
+.kpi .k-std{font-size:11.5px;color:var(--grey-1);font-weight:600;font-family:'JetBrains Mono',monospace;letter-spacing:.01em;margin-top:-2px}
+.kpi.accent .k-std{color:var(--ink-soft)}
+.kpi .k-time{font-size:11.5px;color:var(--grey-1);font-weight:600;font-family:'JetBrains Mono',monospace;letter-spacing:.01em;margin-top:6px;display:inline-flex;align-items:center;gap:4px}
+.kpi.accent .k-time{color:var(--ink-soft)}
+.kpi .k-note{font-size:12px;color:var(--grey-1);margin-top:4px}
+.kpi.accent{background:var(--yellow);border-color:var(--yellow-deep)}
+.kpi.accent .k-label{color:var(--ink-soft)}
+.kpi.accent .k-note{color:var(--ink-soft)}
+
+.grid-2{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;margin-bottom:20px}
+.grid-2.even{grid-template-columns:1fr 1fr}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin-bottom:20px}
+.grid-4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin-bottom:20px}
+.grid-5{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:14px;margin-bottom:20px}
+.card{background:var(--white);border:1px solid var(--grey-3);border-radius:22px;padding:28px}
+.card.compact{padding:20px}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:16px;flex-wrap:wrap}
+.card-title{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.card-sub{font-size:13px;color:var(--grey-1);margin-top:4px;line-height:1.5}
+.tag{display:inline-block;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.tag.dim{background:var(--grey-3);color:var(--ink-soft)}
+.tag.todo{background:transparent;border:1px dashed var(--grey-2);color:var(--grey-1)}
+.tag.win{background:var(--ink);color:var(--yellow)}
+
+.section-title{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:32px 0 14px;display:flex;align-items:center;gap:14px}
+.section-title::after{content:'';flex:1;height:1px;background:var(--grey-3)}
+
+.filter-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.filter-row .label{font-size:12px;color:var(--grey-1);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--grey-4);border:1px solid var(--grey-3);padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;user-select:none;transition:all .15s}
+.chip input{appearance:none;width:14px;height:14px;border-radius:4px;border:1.5px solid var(--grey-2);position:relative;cursor:pointer;flex-shrink:0}
+.chip input:checked{background:var(--ink);border-color:var(--ink)}
+.chip input:checked::after{content:'';position:absolute;top:1px;left:4px;width:4px;height:8px;border:solid var(--white);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.chip.q input:checked{background:var(--yellow-deep);border-color:var(--yellow-deep)}
+.chip.q input:checked::after{border-color:var(--ink)}
+.chip:hover{background:var(--grey-3)}
+.chip-dot{width:8px;height:8px;border-radius:999px}
+
+.table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+.table th,.table td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--grey-3)}
+.table th{color:var(--grey-1);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+.table td.mono{font-family:'JetBrains Mono',monospace;font-size:13px}
+.table tr:last-child td{border-bottom:none}
+.row-highlight{background:var(--yellow-soft)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:8px;vertical-align:middle}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--grey-1);font-size:13.5px;padding:32px;border:1px dashed var(--grey-2);border-radius:14px;text-align:center;line-height:1.5}
+.empty b{color:var(--ink);display:block;margin-bottom:6px;font-size:15px}
+
+.viz-card{
+  background:var(--white);border:1px solid var(--grey-3);border-radius:18px;overflow:hidden;
+  display:flex;flex-direction:column;
+  box-shadow: 0 8px 22px rgba(11,11,14,0.10), 0 2px 6px rgba(11,11,14,0.06);
+  transition: transform .25s cubic-bezier(.22,.61,.36,1), box-shadow .25s ease;
+}
+.viz-card:hover{
+  transform: translateY(-4px);
+  box-shadow: 0 16px 36px rgba(11,11,14,0.16), 0 4px 10px rgba(11,11,14,0.08);
+}
+.viz-head{padding:14px 18px;border-bottom:1px solid var(--grey-3);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.viz-name{font-weight:700;font-size:15px}
+.viz-stats{display:flex;gap:14px;padding:12px 18px;background:var(--grey-4);font-size:12px;color:var(--grey-1)}
+.viz-stats span b{color:var(--ink);font-family:'JetBrains Mono',monospace;font-weight:700}
+.viz-img{width:100%;display:block;background:white}
+
+.conclusion{background:var(--yellow-soft);border:1px solid var(--yellow);border-radius:22px;padding:32px;margin-top:20px}
+.conclusion h3{font-size:22px;font-weight:800;letter-spacing:-.01em;margin-bottom:14px}
+.conclusion ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}
+.conclusion li{background:var(--white);padding:16px 18px;border-radius:14px;font-size:14px;line-height:1.55;border:1px solid rgba(255,205,0,.4)}
+.conclusion li b{color:var(--ink)}
+
+.chart-host{position:relative;height:340px}
+.chart-host.tall{height:420px}
+
+.foot{margin-top:40px;padding:24px 32px;border-top:1px solid var(--grey-3);display:flex;justify-content:space-between;align-items:flex-start;color:var(--grey-1);font-size:13px;gap:24px;flex-wrap:wrap}
+.team-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.member{display:inline-flex;align-items:center;gap:8px;background:var(--grey-4);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:500;color:var(--ink)}
+.member-avatar{width:22px;height:22px;border-radius:999px;background:var(--yellow);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+
+@media (max-width:1280px){
+  .kpi-grid{grid-template-columns:repeat(3,1fr)}
+  .grid-5{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:1100px){
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  .grid-4{grid-template-columns:1fr 1fr}
+  .grid-5{grid-template-columns:1fr 1fr}
+  .conclusion ul{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .grid-4,.grid-5{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 64 64" aria-label="Photo Fridge logo">
+      <rect x="0" y="0" width="64" height="64" rx="14" fill="#FFCD00"/>
+      <rect x="20" y="11" width="24" height="42" rx="3" fill="#0B0B0E"/>
+      <line x1="20" y1="22" x2="44" y2="22" stroke="#FFCD00" stroke-width="1.6"/>
+      <rect x="22" y="14" width="1.8" height="6"  rx=".9" fill="#FFCD00"/>
+      <rect x="22" y="26" width="1.8" height="14" rx=".9" fill="#FFCD00"/>
+      <circle cx="33" cy="40" r="2.6" fill="#FFCD00"/>
+      <path d="M28 36 q1.6 -1.4 3.2 0" stroke="#FFCD00" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <path d="M35 36 q1.6 -1.4 3.2 0" stroke="#FFCD00" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+      <path d="M30 45 q1.5 1.4 3 0"    stroke="#FFCD00" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <div class="brand-name">Photo Fridge</div>
+      <div class="brand-sub">Quantum PINN Investigation</div>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge alt">ETH Hackathon 2026</span>
+    <span class="badge">Quandela · MerLin</span>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section class="kpi-grid">
+  <div class="kpi accent">
+    <span class="k-label">Q_PINN_2 — rel. L²</span>
+    <span class="k-value" id="kpi-qpinn2">—</span>
+    <span class="k-std"   id="kpi-qpinn2-std">± —</span>
+    <span class="k-time"  id="kpi-qpinn2-time">⏱ —</span>
+    <span class="k-note"  id="kpi-qpinn2-note">paper-inspired enhanced</span>
+  </div>
+  <div class="kpi">
+    <span class="k-label">Q_PINN — rel. L²</span>
+    <span class="k-value" id="kpi-qpinn">—</span>
+    <span class="k-std"   id="kpi-qpinn-std">± —</span>
+    <span class="k-time"  id="kpi-qpinn-time">⏱ —</span>
+    <span class="k-note"  id="kpi-qpinn-note">270 params (40 quantum)</span>
+  </div>
+  <div class="kpi">
+    <span class="k-label">Matched MLP — rel. L²</span>
+    <span class="k-value" id="kpi-matched">—</span>
+    <span class="k-std"   id="kpi-matched-std">± —</span>
+    <span class="k-time"  id="kpi-matched-time">⏱ —</span>
+    <span class="k-note"  id="kpi-matched-note">270 params (40 classical)</span>
+  </div>
+  <div class="kpi">
+    <span class="k-label">C_PINN — rel. L²</span>
+    <span class="k-value" id="kpi-classical">—</span>
+    <span class="k-std"   id="kpi-classical-std">± —</span>
+    <span class="k-time"  id="kpi-classical-time">⏱ —</span>
+    <span class="k-note"  id="kpi-classical-note">3,297 params, flat MLP</span>
+  </div>
+  <div class="kpi">
+    <span class="k-label">Param-matched gap</span>
+    <span class="k-value" id="kpi-gap">—</span>
+    <span class="k-std"   id="kpi-gap-std">n=— seeds</span>
+    <span class="k-note">Matched / Q_PINN (rel. L²)</span>
+  </div>
+</section>
+
+<!-- ============== PARAMETER BREAKDOWN (slim, sits with the KPIs) ============== -->
+<section class="card compact" style="margin-bottom:20px">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">Parameter breakdown</h2>
+      <div class="card-sub">Where the trainable knobs live across each architecture.</div>
+    </div>
+    <span class="tag dim">Architecture</span>
+  </div>
+  <div class="chart-host" style="height:150px">
+    <canvas id="chart-params"></canvas>
+  </div>
+</section>
+
+<!-- ============== HEADLINE + CURVES (full-width, 2-up — 30/70 split) ============== -->
+<section class="grid-2 even" style="grid-template-columns:3fr 7fr">
+  <div class="card compact">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Relative L² error across models</h2>
+        <div class="card-sub">Same feature map, readout & training. Only the middle block differs.</div>
+      </div>
+      <span class="tag win">Headline</span>
+    </div>
+    <div class="chart-host" style="height:340px">
+      <canvas id="chart-l2"></canvas>
+    </div>
+  </div>
+  <div class="card compact">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Training curves</h2>
+        <div class="card-sub">Total loss vs epoch (semilog), averaged over 10 seeds.</div>
+      </div>
+      <span class="tag dim">Convergence</span>
+    </div>
+    <div class="chart-host" style="height:340px">
+      <canvas id="chart-train"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- ============== PREDICTIONS VS GROUND TRUTH ============== -->
+<h2 class="section-title">Predictions vs ground truth</h2>
+<section class="grid-5" id="pred-grid">
+  <div class="viz-card">
+    <div class="viz-head">
+      <div class="viz-name"><span class="dot" style="background:#FFCD00"></span>Analytic solution</div>
+      <span class="tag">Truth</span>
+    </div>
+    <img class="viz-img" src="artifacts/ground_truth.png" alt="Analytic ground truth">
+    <div class="viz-stats"><span>u(x,t) = e<sup>−απ²t</sup> sin(πx)</span></div>
+  </div>
+</section>
+
+<h3 class="section-title" style="font-size:16px">Error maps (prediction − truth)</h3>
+<section class="grid-4" id="err-grid"></section>
+
+<!-- ============== METRICS TABLE ============== -->
+<h2 class="section-title">Quantitative results</h2>
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">All registered models</h2>
+      <div class="card-sub">PDE residual measured as |u<sub>t</sub> − αu<sub>xx</sub>| via direct second-order autograd, on a fresh test set of 2000 collocation points.</div>
+    </div>
+    <span class="tag dim">Full table</span>
+  </div>
+  <table class="table" id="results-table">
+    <thead>
+      <tr>
+        <th>Model</th><th>Family</th><th>Params</th><th>Seeds</th>
+        <th>Rel. L² (mean ± std)</th><th>Max abs</th>
+        <th>PDE res. (mean)</th><th>PDE res. (max)</th>
+        <th>Train time</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<!-- ============== TODO PANELS ============== -->
+<h2 class="section-title">Next experiments</h2>
+<section class="grid-2 even">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Multi-seed validation</h2>
+        <div class="card-sub">Repeat all 3 models for ≥5 seeds. Report mean ± std. Without this, the headline is anecdotal.</div>
+      </div>
+      <span class="tag todo">Critical</span>
+    </div>
+    <div class="empty"><b>Pending.</b>Wrap <code>experiments/run_ablation.py</code> in a seed loop.</div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Generalization probes</h2>
+        <div class="card-sub">Train on α=0.1, evaluate on α∈{0.01, 0.5, 1.0}, larger domain, and IC=sin(2πx).</div>
+      </div>
+      <span class="tag todo">Next</span>
+    </div>
+    <div class="empty"><b>Pending.</b>Hold-out evaluation grid not yet implemented.</div>
+  </div>
+</section>
+
+<section class="conclusion">
+  <h3>What we found at equal training budget (5,000 epochs × 5 seeds)</h3>
+  <ul>
+    <li><b>The matched-MLP control flips the story.</b> At identical 270-param sandwich architecture, Matched MLP reaches <span class="mono" id="conc-matched">—</span> rel. L² — statistically tied with, even slightly ahead of, Q_PINN (<span class="mono" id="conc-qpinn">—</span>). The "QPINN wins ~4×" we measured at 300 epochs was <b>faster early convergence</b>, not a better fixed point. With longer training, the gap closes and the quantum middle no longer wins.</li>
+    <li><b>Per-second efficiency.</b> Matched MLP reaches that accuracy in <b>~1/15× the wall-clock time</b> of Q_PINN. The MerLin photonic layer makes the model substantially more expensive to train without making the converged solution better.</li>
+    <li><b>Absolute reference.</b> Standalone 3,297-param C_PINN reaches <span class="mono" id="conc-classical">—</span> at the same 5,000-epoch budget — within range of both sandwich models. No architecture dominates.</li>
+    <li><b>Architecture isolation.</b> Q_PINN and Matched MLP share <i>everything</i> outside the middle block: identical feature map (116 params), readout (114 params), hard BC, optimizer, seeds. The only variable is what sits in the middle. So the result above is a clean A/B test of the quantum operation itself.</li>
+    <li><b>Q_PINN_2 still leads on accuracy.</b> The paper-inspired enhanced QPINN reaches <span class="mono" id="conc-qpinn2">—</span> rel. L² — about <span id="conc-q2-vs-q">—</span> tighter than original Q_PINN at the same 5,000-epoch budget. But the gain comes from architecture (~5k params) + training recipe (IC warm-up, cosine annealing, Sobol sampling, gradient clipping, best-state checkpointing), not the photonic core — which remains classically simulable.</li>
+    <li><b>The honest answer.</b> In this regime, on the 1D heat equation, with a parameter-matched control: <b>the MerLin quantum layer does not provide a measurable accuracy advantage over a same-size classical MLP</b>. It costs more to train. The wins reported in early experiments were artifacts of training budget, not of quantumness.</li>
+    <li><b>Next.</b> Q_PINN_2-style matched-MLP control (does the recipe alone close the remaining gap?), generalization probes (out-of-α, larger domain, different IC), circuit-depth sweep, and shot-noise robustness on Quandela Cloud.</li>
+  </ul>
+</section>
+
+<footer class="foot">
+  <div>
+    <div style="font-weight:700;color:var(--ink);margin-bottom:4px">Team Photo Fridge</div>
+    <div class="team-row">
+      <span class="member"><span class="member-avatar">A</span>Member 1</span>
+      <span class="member"><span class="member-avatar">B</span>Member 2</span>
+      <span class="member"><span class="member-avatar">C</span>Member 3</span>
+      <span class="member"><span class="member-avatar">D</span>Member 4</span>
+    </div>
+  </div>
+  <div style="text-align:right">
+    <div>ETH Quantum Hackathon 2026 · Quandela Challenge</div>
+    <div class="mono" style="font-size:12px;margin-top:4px">github.com/badmainthon/ETH_Quantum_Hackacthon_2026_Quandela</div>
+  </div>
+</footer>
+
+</main>
+
+<!-- ===================================================================== -->
+<!-- Load multi-seed results generated by experiments/run_ablation.py -->
+<!-- (silently ignored if the file doesn't exist yet — falls back to FALLBACK below) -->
+<!-- ===================================================================== -->
+<script src="artifacts/results.js" onerror="console.info('results.js not found — using fallback data')"></script>
+<script>
+const FALLBACK_MODELS = [
+  {
+    id: 'classical_mlp',
+    name: 'C_PINN',
+    family: 'classical',
+    description: 'Flat MLP, depth 4 × hidden 32, no sandwich. Strong absolute baseline.',
+    color: '#0B0B0E',
+    params: { total: 3297, breakdown: null },
+    rel_l2: { mean: 0.107307, std: null, n_seeds: 1 },
+    pde_residual: { mean: 0.140210, max: 0.459940 },
+    max_abs: 0.098296,
+    training: {
+      time_s: 0.9, device: 'cpu', epochs: 300,
+      curve: [[1,3.928],[25,2.643],[50,2.070],[75,2.100],[100,1.821],[125,1.859],[150,1.083],[175,0.307],[200,0.216],[225,0.149],[250,0.103],[275,0.072],[300,0.055]]
+    },
+    artifacts: { pred:'artifacts/classical_mlp_pred.png', err:'artifacts/classical_mlp_err.png' }
+  },
+  {
+    id: 'merlin_qpinn',
+    name: 'Q_PINN',
+    family: 'quantum',
+    description: 'Sandwich: classical feature map → MerLin photonic layer (4→4) → readout. Hard BC.',
+    color: '#FFCD00',
+    params: { total: 270, breakdown: { feature_map: 116, middle: 40, readout: 114 } },
+    rel_l2: { mean: 0.031605, std: null, n_seeds: 1 },
+    pde_residual: { mean: 0.149302, max: 0.558656 },
+    max_abs: 0.035856,
+    training: {
+      time_s: 12.25, device: 'cpu', epochs: 300,
+      curve: [[1,5.677],[25,0.828],[50,0.460],[75,0.374],[100,0.242],[125,0.135],[150,0.084],[175,0.061],[200,0.028],[225,0.013],[250,0.008],[275,0.012],[300,0.0057]]
+    },
+    artifacts: { pred:'artifacts/merlin_qpinn_pred.png', err:'artifacts/merlin_qpinn_err.png' }
+  },
+  {
+    id: 'matched_mlp',
+    name: 'Matched MLP',
+    family: 'control',
+    description: 'Same sandwich as Q_PINN, MerLin layer replaced with tiny classical MLP (4→4→4, exactly 40 params).',
+    color: '#6E6E76',
+    params: { total: 270, breakdown: { feature_map: 116, middle: 40, readout: 114 } },
+    rel_l2: { mean: 0.123809, std: null, n_seeds: 1 },
+    pde_residual: { mean: 0.213178, max: 0.770858 },
+    max_abs: 0.107095,
+    training: {
+      time_s: 0.69, device: 'cpu', epochs: 300,
+      curve: [[1,6.178],[25,0.442],[50,0.437],[75,0.529],[100,0.386],[125,0.406],[150,0.165],[175,0.182],[200,0.173],[225,0.155],[250,0.130],[275,0.121],[300,0.034]]
+    },
+    artifacts: { pred:'artifacts/matched_mlp_pred.png', err:'artifacts/matched_mlp_err.png' }
+  }
+];
+
+// Use real multi-seed results if available; otherwise fall back to the inline single-seed array
+const MODELS = (window.RESULTS && window.RESULTS.length) ? window.RESULTS : FALLBACK_MODELS;
+
+const FAMILY_COLOR = { classical:'#0B0B0E', quantum:'#FFCD00', quantum_v2:'#E6B800', control:'#6E6E76', other:'#B6B6BD' };
+
+// ---------- helpers (handle both old number-shape and new {mean,std} shape) ----------
+const fmt = x => (x==null) ? '—' : Number(x).toExponential(2).replace('e-0','e-').replace('e+0','e+');
+const meanOf = v => (v && typeof v==='object') ? v.mean : v;
+const stdOf  = v => (v && typeof v==='object') ? (v.std ?? null) : null;
+const seedsOf = m => meanOf(m.rel_l2)!=null ? (m.rel_l2.n_seeds ?? 1) : 1;
+const trainTime = m => meanOf(m.training?.time_s);
+const trainCurve = m => m.training?.curve_mean ?? m.training?.curve ?? [];
+const byId = id => MODELS.find(m=>m.id===id);
+
+// ---------- KPI ----------
+const c = byId('classical_mlp'), q = byId('merlin_qpinn'), mm = byId('matched_mlp'), q2 = byId('qpinn_2');
+const setText = (id, v) => { const el=document.getElementById(id); if (el) el.textContent = v; };
+
+setText('kpi-qpinn2',    fmt(meanOf(q2?.rel_l2)));
+setText('kpi-qpinn',     fmt(meanOf(q?.rel_l2)));
+setText('kpi-matched',   fmt(meanOf(mm?.rel_l2)));
+setText('kpi-classical', fmt(meanOf(c?.rel_l2)));
+const ratio = (q && mm) ? (meanOf(mm.rel_l2) / meanOf(q.rel_l2)) : null;
+setText('kpi-gap', ratio ? `${ratio.toFixed(2)}×` : '—');
+
+setText('kpi-qpinn2-std',    stdOf(q2?.rel_l2)==null ? '± —' : `± ${fmt(stdOf(q2.rel_l2))}`);
+setText('kpi-qpinn-std',     stdOf(q?.rel_l2)==null  ? '± —' : `± ${fmt(stdOf(q.rel_l2))}`);
+setText('kpi-matched-std',   stdOf(mm?.rel_l2)==null ? '± —' : `± ${fmt(stdOf(mm.rel_l2))}`);
+setText('kpi-classical-std', stdOf(c?.rel_l2)==null  ? '± —' : `± ${fmt(stdOf(c.rel_l2))}`);
+setText('kpi-gap-std',       q ? `n = ${seedsOf(q)} seeds` : 'n=—');
+
+// wall-clock training time (mean over seeds)
+const fmtTime = m => {
+  const t = trainTime(m);
+  const s = stdOf(m?.training?.time_s);
+  if (t == null) return '⏱ —';
+  return s != null ? `⏱ ${t.toFixed(2)}s ± ${s.toFixed(2)}s` : `⏱ ${t.toFixed(2)}s`;
+};
+setText('kpi-qpinn2-time',    fmtTime(q2));
+setText('kpi-qpinn-time',     fmtTime(q));
+setText('kpi-matched-time',   fmtTime(mm));
+setText('kpi-classical-time', fmtTime(c));
+
+setText('kpi-qpinn2-note',    q2 ? `${q2.params.total.toLocaleString()} params · paper-inspired enhanced` : '');
+setText('kpi-classical-note', c  ? `${c.params.total.toLocaleString()} params · flat MLP`           : '');
+setText('kpi-qpinn-note',     q  ? `${q.params.total} params (${q.params.breakdown?.middle ?? '—'} quantum)`  : '');
+setText('kpi-matched-note',   mm ? `${mm.params.total} params (${mm.params.breakdown?.middle ?? '—'} classical)` : '');
+
+setText('conc-qpinn2',    fmt(meanOf(q2?.rel_l2)));
+setText('conc-qpinn',     fmt(meanOf(q?.rel_l2)));
+setText('conc-matched',   fmt(meanOf(mm?.rel_l2)));
+setText('conc-classical', fmt(meanOf(c?.rel_l2)));
+const concGap = document.getElementById('conc-gap');
+if (concGap) concGap.innerHTML = ratio ? `<b>${ratio.toFixed(1)}×</b>` : '—';
+
+// Q_PINN_2 vs Q_PINN ratio for the conclusion bullet
+const ratioQ2vsQ = (q2 && q && meanOf(q2.rel_l2) > 0) ? meanOf(q.rel_l2) / meanOf(q2.rel_l2) : null;
+const concQ2vsQ = document.getElementById('conc-q2-vs-q');
+if (concQ2vsQ) concQ2vsQ.innerHTML = ratioQ2vsQ ? `<b>${ratioQ2vsQ.toFixed(1)}×</b>` : '—';
+
+// ---------- Error-bar plugin (Photo Fridge style — white halo so it shows on any bar color) ----------
+const errorBarsPlugin = {
+  id: 'pfErrorBars',
+  afterDatasetsDraw(chart) {
+    const meta = chart.getDatasetMeta(0);
+    const ds = chart.data.datasets[0];
+    const errors = ds.errors;
+    if (!errors) return;
+    const { ctx, scales: { y } } = chart;
+    const yMin = y.min;
+    meta.data.forEach((bar, i) => {
+      const std = errors[i];
+      if (std == null || std <= 0) return;
+      const mean = ds.data[i];
+      const top = y.getPixelForValue(mean + std);
+      const bot = y.getPixelForValue(Math.max(mean - std, yMin));
+      const x = bar.x;
+      const drawPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(x, top);     ctx.lineTo(x, bot);
+        ctx.moveTo(x - 7, top); ctx.lineTo(x + 7, top);
+        ctx.moveTo(x - 7, bot); ctx.lineTo(x + 7, bot);
+      };
+      ctx.save();
+      ctx.lineCap = 'round';
+      // 1) white halo so the line stays visible inside dark bars
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 4;
+      drawPath();
+      ctx.stroke();
+      // 2) ink line on top
+      ctx.strokeStyle = '#0B0B0E';
+      ctx.lineWidth = 1.6;
+      drawPath();
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+};
+Chart.register(errorBarsPlugin);
+
+// ---------- Bar chart ----------
+const sorted = [...MODELS].sort((a,b)=>meanOf(a.rel_l2) - meanOf(b.rel_l2));
+new Chart(document.getElementById('chart-l2'), {
+  type:'bar',
+  data: {
+    labels: sorted.map(m=>m.name),
+    datasets: [{
+      label: 'rel. L² (mean)',
+      data: sorted.map(m=>meanOf(m.rel_l2)),
+      errors: sorted.map(m=>stdOf(m.rel_l2)),
+      backgroundColor: sorted.map(m=>m.color),
+      borderColor:    sorted.map(m=>m.family==='quantum' ? '#E6B800' : m.color),
+      borderWidth:    sorted.map(m=>m.family==='quantum' ? 2 : 1),
+      borderRadius: 8, maxBarThickness: 80
+    }]
+  },
+  options: {
+    responsive:true, maintainAspectRatio:false,
+    plugins:{
+      legend:{display:false},
+      tooltip:{callbacks:{label:c=>{
+        const m = sorted[c.dataIndex];
+        const std = stdOf(m.rel_l2);
+        const stdStr = std==null ? '' : ` ± ${fmt(std)}`;
+        return ` rel L²: ${fmt(meanOf(m.rel_l2))}${stdStr}   (${m.params.total} params, n=${seedsOf(m)})`;
+      }}}
+    },
+    scales:{
+      y:{type:'logarithmic', ticks:{callback:v=>v.toExponential(0)}, title:{display:true,text:'Relative L² error (log scale)'}, grid:{color:'#ECECEE'}},
+      x:{grid:{display:false}, ticks:{color:'#0B0B0E', font:{weight:600}}}
+    }
+  }
+});
+
+// ---------- Training curves ----------
+const curves = MODELS.map(m => ({ model: m, points: trainCurve(m) }));
+const allEpochs = [...new Set(curves.flatMap(c=>c.points.map(p=>p[0])))].sort((a,b)=>a-b);
+new Chart(document.getElementById('chart-train'), {
+  type:'line',
+  data:{
+    labels: allEpochs,
+    datasets: curves.map(({model:m, points})=>{
+      const map = Object.fromEntries(points);
+      return {
+        label: m.name,
+        data: allEpochs.map(e=> map[e] ?? null),
+        borderColor: m.color,
+        backgroundColor: m.color+'22',
+        borderWidth: 2.5, tension:.25, pointRadius: 3, spanGaps: true,
+        borderDash: m.family==='control' ? [5,4] : []
+      };
+    })
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{position:'top',labels:{boxWidth:12,font:{size:12}}}},
+    scales:{
+      y:{type:'logarithmic', title:{display:true,text:'Loss (log)'}, grid:{color:'#ECECEE'}},
+      x:{title:{display:true,text:'Epoch'}, grid:{display:false}}
+    }
+  }
+});
+
+// ---------- Param breakdown — block-by-block sequence per model ----------
+// Each model carries its own ordered list of blocks (params.blocks) — the bar walks
+// through that sequence left to right, coloring each segment grey if the block is
+// classical, yellow if it is quantum.  Variable length: 1 segment for C_PINN,
+// 3 for Q_PINN/Matched, 5 for Q_PINN_2.
+const CLS_COLOR = '#6E6E76';
+const QTM_COLOR = '#FFCD00';
+const blockOf = (m, k) => (m.params.blocks ?? [])[k];
+
+const maxBlocks = MODELS.reduce((mx, m) => Math.max(mx, (m.params.blocks ?? []).length), 0);
+
+const blockDatasets = [];
+for (let k = 0; k < maxBlocks; k++) {
+  blockDatasets.push({
+    label: `position ${k+1}`,
+    data: MODELS.map(m => blockOf(m, k)?.params ?? 0),
+    backgroundColor: MODELS.map(m =>
+      blockOf(m, k)?.type === 'quantum' ? QTM_COLOR : CLS_COLOR
+    ),
+    stack: 'p',
+    borderRadius: 4,
+    barPercentage: 0.85,
+  });
+}
+
+new Chart(document.getElementById('chart-params'), {
+  type: 'bar',
+  data: { labels: MODELS.map(m => m.name), datasets: blockDatasets },
+  options: {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'top',
+        labels: {
+          boxWidth: 12, font: { size: 12 },
+          generateLabels: () => [
+            { text: 'Classical', fillStyle: CLS_COLOR, strokeStyle: CLS_COLOR, lineWidth: 0 },
+            { text: 'Quantum',   fillStyle: QTM_COLOR, strokeStyle: QTM_COLOR, lineWidth: 0 },
+          ]
+        }
+      },
+      tooltip: {
+        callbacks: {
+          title: c => MODELS[c[0].dataIndex].name,
+          label: c => {
+            const m = MODELS[c.dataIndex];
+            const block = blockOf(m, c.datasetIndex);
+            if (!block || block.params === 0) return null;
+            return ` ${block.name}: ${block.params.toLocaleString()} ${block.type} params`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: { stacked: true, title: { display: true, text: 'Trainable parameters' }, grid: { color: '#ECECEE' } },
+      y: { stacked: true, grid: { display: false }, ticks: { font: { weight: 600 } } }
+    }
+  }
+});
+
+// ---------- Prediction + error cards ----------
+const predGrid = document.getElementById('pred-grid');
+const errGrid  = document.getElementById('err-grid');
+const cacheBust = `?v=${Date.now()}`;  // force-reload PNGs after a fresh run
+MODELS.forEach(m=>{
+  const dotColor = FAMILY_COLOR[m.family] || '#B6B6BD';
+  const std = stdOf(m.rel_l2);
+  const stdStr = std==null ? '' : ` ± ${fmt(std)}`;
+  predGrid.insertAdjacentHTML('beforeend', `
+    <div class="viz-card">
+      <div class="viz-head">
+        <div class="viz-name"><span class="dot" style="background:${dotColor}"></span>${m.name}</div>
+        <span class="tag ${m.family==='quantum'?'':'dim'}">${m.family}</span>
+      </div>
+      <img class="viz-img" src="${m.artifacts.pred}${cacheBust}" alt="${m.name} prediction">
+      <div class="viz-stats">
+        <span>rel L²: <b>${fmt(meanOf(m.rel_l2))}${stdStr}</b></span>
+        <span>params: <b>${m.params.total.toLocaleString()}</b></span>
+        <span>n=<b>${seedsOf(m)}</b></span>
+      </div>
+    </div>
+  `);
+  errGrid.insertAdjacentHTML('beforeend', `
+    <div class="viz-card">
+      <div class="viz-head">
+        <div class="viz-name"><span class="dot" style="background:${dotColor}"></span>${m.name}</div>
+        <span class="tag dim">error map</span>
+      </div>
+      <img class="viz-img" src="${m.artifacts.err}${cacheBust}" alt="${m.name} error">
+      <div class="viz-stats">
+        <span>PDE res.: <b>${fmt(meanOf(m.pde_residual))}</b></span>
+        <span>PDE res. max: <b>${fmt(m.pde_residual?.max)}</b></span>
+      </div>
+    </div>
+  `);
+});
+
+// ---------- Results table ----------
+const tbody = document.querySelector('#results-table tbody');
+MODELS.forEach(m=>{
+  const dotColor = FAMILY_COLOR[m.family] || '#B6B6BD';
+  const tt = trainTime(m);
+  const time = tt!=null ? `${tt.toFixed(2)}s` : '—';
+  const std = stdOf(m.rel_l2);
+  const stdCell = std==null ? fmt(meanOf(m.rel_l2)) : `${fmt(meanOf(m.rel_l2))} <span style="color:var(--grey-1);font-weight:500">± ${fmt(std)}</span>`;
+  const rowClass = m.family==='quantum' ? 'row-highlight' : '';
+  tbody.insertAdjacentHTML('beforeend',
+    `<tr class="${rowClass}">
+       <td><span class="dot" style="background:${dotColor}"></span>${m.name}</td>
+       <td>${m.family}</td>
+       <td class="mono">${m.params.total.toLocaleString()}</td>
+       <td class="mono">${seedsOf(m)}</td>
+       <td class="mono">${stdCell}</td>
+       <td class="mono">${fmt(meanOf(m.max_abs))}</td>
+       <td class="mono">${fmt(meanOf(m.pde_residual))}</td>
+       <td class="mono">${fmt(m.pde_residual?.max)}</td>
+       <td class="mono">${time}</td>
+     </tr>`);
+});
+</script>
+</body>
+</html>

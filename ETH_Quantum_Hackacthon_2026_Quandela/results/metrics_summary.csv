@@ -1,0 +1,4 @@
+model,name,family,n_seeds,params,rel_l2_mean,rel_l2_std,max_abs_mean,max_abs_std,pde_res_mean,pde_res_std,train_time_mean_s,train_time_std_s
+classical_mlp,C_PINN,classical,5,3297,6.146156e-03,3.312622e-03,5.813593e-03,3.194175e-03,9.748183e-03,4.927410e-03,16.5647,0.3221
+merlin_qpinn,Q_PINN,quantum,5,270,4.826782e-03,1.790384e-03,4.530519e-03,1.388516e-03,1.645730e-02,7.862836e-03,189.5544,7.6877
+matched_mlp,Matched MLP,control,5,270,4.412932e-03,1.540843e-03,4.502231e-03,1.378988e-03,1.680795e-02,3.719770e-03,12.6411,1.1037

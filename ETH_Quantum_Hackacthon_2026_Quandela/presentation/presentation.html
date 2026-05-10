@@ -1,0 +1,1054 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Fridge — Are Quantum PINNs Actually Doing Anything?</title>
+<link rel="icon" type="image/svg+xml" href="../logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+<style>
+/* =======================================================
+   Theme — Quandela violet on ink (mirrors dashboard_2.html)
+   ======================================================= */
+:root{
+  --violet:#5648ED;
+  --violet-soft:#1F1A4A;
+  --violet-deep:#3A2DC7;
+  --violet-light:#9A91F4;
+  --violet-glow:#7263F5;
+  --coral:#DD7B63;
+  --coral-light:#EBB0A1;
+  --ink:#000000;
+  --ink-2:#0B0B0E;
+  --panel:#0F0F14;
+  --panel-2:#15151B;
+  --panel-3:#1A1A22;
+  --border:#1F1F26;
+  --border-soft:#2B2B33;
+  --text:#FFFFFF;
+  --text-mute:#BFBFBF;
+  --text-dim:#6E6E76;
+  --easing:cubic-bezier(.22,.61,.36,1);
+  --easing-out:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"ss01","cv11"}
+.mono{font-family:'JetBrains Mono',monospace;font-feature-settings:"calt" 0}
+
+/* =======================================================
+   Deck + slide layout
+   ======================================================= */
+/* deck is bounded — section bars + top progress line above, HUD below */
+.deck{position:fixed;top:34px;bottom:62px;left:0;right:0;perspective:1400px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);overflow:hidden}
+.slide{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:5vh 7vw;
+  opacity:0;transform:translateX(40px);
+  transition:opacity .55s var(--easing), transform .55s var(--easing);
+  pointer-events:none;will-change:transform,opacity;
+  overflow:auto;
+}
+.slide.active{opacity:1;transform:none;pointer-events:auto}
+.slide.left{transform:translateX(-40px);opacity:0}
+
+/* Stagger child reveals when slide becomes active */
+.reveal{opacity:0;transform:translateY(20px);transition:opacity .65s var(--easing-out), transform .65s var(--easing-out)}
+.slide.active .reveal{opacity:1;transform:none}
+.slide.active .reveal:nth-child(1){transition-delay:.10s}
+.slide.active .reveal:nth-child(2){transition-delay:.20s}
+.slide.active .reveal:nth-child(3){transition-delay:.30s}
+.slide.active .reveal:nth-child(4){transition-delay:.40s}
+.slide.active .reveal:nth-child(5){transition-delay:.50s}
+.slide.active .reveal:nth-child(6){transition-delay:.60s}
+.slide.active .reveal:nth-child(7){transition-delay:.70s}
+.slide.active .reveal:nth-child(8){transition-delay:.80s}
+
+/* Subtle accent glow used only on the title slide */
+.aurora{position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none}
+.aurora::before{content:'';position:absolute;width:48vw;height:48vw;border-radius:50%;filter:blur(80px);background:radial-gradient(circle,var(--violet) 0%,transparent 70%);top:-12vw;right:-8vw;opacity:.22}
+.slide > *{position:relative;z-index:1}
+
+/* =======================================================
+   HUD
+   ======================================================= */
+.hud{
+  position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:100;
+  display:flex;align-items:center;gap:14px;background:rgba(15,15,20,.78);
+  border:1px solid var(--border);border-radius:999px;padding:8px 14px;
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  font-size:12px;color:var(--text-mute);font-family:'JetBrains Mono',monospace;
+}
+.hud .dots{display:flex;gap:6px}
+.hud .dot{width:6px;height:6px;border-radius:50%;background:var(--text-dim);transition:all .3s var(--easing)}
+.hud .dot.active{background:var(--violet-light);box-shadow:0 0 8px var(--violet)}
+.hud .counter{margin-left:6px;color:var(--text)}
+.hud .hint{color:var(--text-dim);font-size:11px;letter-spacing:.04em}
+.progress{position:fixed;top:26px;left:0;height:2px;background:linear-gradient(90deg,var(--violet),var(--violet-light));z-index:101;transition:width .55s var(--easing)}
+
+/* Section bars — small bars + always-visible labels above the top progress line */
+.section-bars{position:fixed;top:0;left:32px;right:32px;display:flex;gap:8px;align-items:flex-start;padding-top:6px;z-index:102}
+.section-bar{flex:1;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.section-bar .bar{height:2px;background:var(--border-soft);border-radius:1px;position:relative;overflow:hidden;transition:background .25s var(--easing),height .2s var(--easing)}
+.section-bar:hover .bar{background:var(--violet-soft);height:3px}
+.section-bar .bar::after{content:'';position:absolute;left:0;top:0;bottom:0;width:var(--fill,0%);background:linear-gradient(90deg,var(--violet),var(--violet-light));border-radius:1px;transition:width .55s var(--easing)}
+.section-bar .name{font-size:9.5px;color:var(--text-dim);font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:center;font-family:'Inter',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .25s var(--easing)}
+.section-bar.passed .name{color:var(--text-mute)}
+.section-bar.current .name{color:var(--violet-light)}
+.section-bar:hover .name{color:var(--text)}
+
+/* Top-right brand */
+.brand{position:fixed;top:24px;right:32px;z-index:50;display:flex;align-items:center;gap:10px;color:var(--text-mute);font-size:12px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;opacity:.85;transition:opacity .25s var(--easing)}
+.brand:hover{opacity:1}
+.brand-img{width:30px;height:30px;border-radius:8px;display:block;box-shadow:0 6px 18px rgba(255,205,0,.25)}
+.quandela-mark{height:32px;width:auto;display:block;opacity:.92}
+
+/* Footer logo on every page (sits next to bottom HUD) */
+.footer-logo{position:fixed;bottom:18px;left:32px;z-index:99;display:flex;align-items:center;gap:9px;opacity:.75;transition:opacity .25s var(--easing);text-decoration:none}
+.footer-logo:hover{opacity:1}
+.footer-logo img{width:22px;height:22px;border-radius:6px;display:block}
+.footer-logo span{font-size:10.5px;color:var(--text-mute);font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+
+/* Edge click zones for prev/next — sit inside the deck */
+.click-zone{position:fixed;top:34px;bottom:62px;width:6vw;max-width:80px;z-index:60;cursor:pointer;display:flex;align-items:center}
+.click-zone.left{left:0;justify-content:flex-start;padding-left:12px}
+.click-zone.right{right:0;justify-content:flex-end;padding-right:12px}
+.click-zone .arrow{width:30px;height:30px;border-radius:50%;border:1px solid var(--border-soft);display:grid;place-items:center;color:var(--text-mute);font-size:14px;background:transparent;opacity:0;transition:opacity .25s var(--easing),color .2s var(--easing),border-color .2s var(--easing)}
+.click-zone:hover .arrow{opacity:.85;color:var(--violet-light);border-color:rgba(86,72,237,.5)}
+.click-zone.disabled{pointer-events:none}
+.click-zone.disabled .arrow{display:none}
+
+/* =======================================================
+   Reusable elements
+   ======================================================= */
+.eyebrow{font-size:13px;font-weight:700;color:var(--violet-light);letter-spacing:.18em;text-transform:uppercase;margin-bottom:18px}
+.h1{font-size:clamp(48px,7.4vw,108px);font-weight:900;letter-spacing:-.035em;line-height:.95;margin:0}
+.h1 em{font-style:normal;background:linear-gradient(135deg,var(--violet-light) 0%,var(--violet) 50%,var(--coral) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.h2{font-size:clamp(36px,4.8vw,68px);font-weight:800;letter-spacing:-.025em;line-height:1.04}
+.h3{font-size:clamp(22px,2.4vw,32px);font-weight:700;letter-spacing:-.012em;line-height:1.2}
+.lead{font-size:clamp(17px,1.5vw,21px);color:var(--text-mute);line-height:1.55;max-width:48em;font-weight:400}
+.kicker{display:inline-flex;align-items:center;gap:8px;background:rgba(86,72,237,.14);border:1px solid rgba(86,72,237,.4);color:var(--violet-light);padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;align-self:flex-start}
+
+.card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:22px;color:var(--text);transition:transform .3s var(--easing),border-color .3s var(--easing),box-shadow .3s var(--easing)}
+.card:hover{transform:translateY(-2px);border-color:var(--border-soft);box-shadow:0 12px 36px rgba(0,0,0,.45)}
+.card .label{font-size:11px;color:var(--text-dim);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+
+.dot-q{width:10px;height:10px;border-radius:50%;background:var(--violet);box-shadow:0 0 8px var(--violet-glow);display:inline-block}
+.dot-c{width:10px;height:10px;border-radius:50%;background:var(--text-dim);display:inline-block}
+
+/* =======================================================
+   Slide 1 — title
+   ======================================================= */
+.s-title{align-items:flex-start;justify-content:center;gap:28px}
+.s-title .big{font-size:clamp(64px,9.6vw,160px);font-weight:900;line-height:.92;letter-spacing:-.04em}
+.s-title .question-mark{display:inline-block;background:linear-gradient(135deg,var(--violet-light),var(--coral));-webkit-background-clip:text;background-clip:text;color:transparent}
+.s-title .meta{display:flex;align-items:center;gap:14px;margin-top:34px;flex-wrap:wrap}
+.s-title .badge{background:var(--violet);color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.02em}
+.s-title .badge.alt{background:transparent;border:1px solid var(--border-soft);color:var(--text)}
+.team-mark{width:72px;height:72px;border-radius:18px;display:block;box-shadow:0 18px 48px rgba(255,205,0,.42);object-fit:contain}
+
+/* =======================================================
+   Slide 2 — challenge / question
+   ======================================================= */
+.quote{font-size:clamp(34px,4.6vw,64px);font-weight:800;line-height:1.08;letter-spacing:-.025em;max-width:18ch}
+.quote .pop{font-style:italic;font-weight:900;background:linear-gradient(135deg,var(--violet-light),var(--coral));-webkit-background-clip:text;background-clip:text;color:transparent}
+.constraints{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:42px;max-width:1100px}
+.constraint{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;transition:all .3s var(--easing)}
+.constraint:hover{border-color:var(--violet);transform:translateY(-2px)}
+.constraint .num{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--violet-light);font-weight:700;letter-spacing:.1em}
+.constraint .t{font-weight:700;font-size:15px;margin-top:6px}
+.constraint .d{font-size:12.5px;color:var(--text-mute);margin-top:6px;line-height:1.45}
+
+/* =======================================================
+   Slide 3 — six models grid
+   ======================================================= */
+.grid-6{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:36px}
+.model-card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:14px;transition:all .35s var(--easing);position:relative;overflow:hidden}
+.model-card:hover{border-color:var(--violet);transform:translateY(-3px)}
+.model-card::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at top right,rgba(86,72,237,.10),transparent 50%);opacity:0;transition:opacity .3s var(--easing)}
+.model-card:hover::before{opacity:1}
+.model-card .icon{width:44px;height:44px;border-radius:12px;background:var(--panel-2);display:grid;place-items:center;color:var(--violet-light);position:relative}
+.model-card.q .icon{background:rgba(86,72,237,.16);color:var(--violet-light)}
+.model-card.c .icon{background:var(--panel-3);color:var(--text-mute)}
+.model-card .name{font-size:18px;font-weight:800;letter-spacing:-.01em}
+.model-card .role{font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase}
+.model-card .desc{font-size:13px;color:var(--text-mute);line-height:1.5;flex:1}
+.model-card .badge{font-size:10px;color:var(--violet-light);font-family:'JetBrains Mono',monospace;font-weight:700;letter-spacing:.06em}
+.model-card.coral{border-color:rgba(221,123,99,.4)}
+.model-card.coral .icon{background:rgba(221,123,99,.12);color:var(--coral-light)}
+.model-card.coral .badge{color:var(--coral-light)}
+
+/* =======================================================
+   Slide 4 — sandwich diagram
+   ======================================================= */
+.sandwich-row{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:26px}
+.sandwich{display:flex;align-items:stretch;border-radius:14px;overflow:hidden;border:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:12.5px;font-weight:700;background:var(--panel);min-width:560px}
+.sandwich .blk{padding:16px 18px;display:flex;align-items:center;justify-content:center;gap:8px;flex:1}
+.sandwich .blk.feature{background:var(--panel-3);color:var(--text-mute)}
+.sandwich .blk.middle{position:relative}
+.sandwich .blk.middle.q{background:linear-gradient(135deg,var(--violet) 0%,var(--violet-deep) 100%);color:#fff;flex:1.1}
+.sandwich .blk.middle.c{background:rgba(221,123,99,.22);color:var(--coral-light);border-left:1px solid rgba(221,123,99,.35);border-right:1px solid rgba(221,123,99,.35);flex:1.1}
+.sandwich .blk.readout{background:var(--panel-3);color:var(--text-mute)}
+.sandwich .label{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.12em;color:var(--violet-light);text-transform:uppercase;font-family:'Inter',sans-serif;white-space:nowrap;font-weight:700}
+.sandwich-row .row-name{font-size:16px;font-weight:700;color:var(--text);width:170px;flex-shrink:0}
+
+/* =======================================================
+   Slide 5 — headline numbers
+   ======================================================= */
+.numbers{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:30px;max-width:1100px}
+.num-card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:26px;position:relative;overflow:hidden;transition:transform .3s var(--easing)}
+.num-card:hover{transform:translateY(-3px)}
+.num-card.win{background:linear-gradient(135deg,rgba(221,123,99,.18) 0%,rgba(221,123,99,.05) 100%);border-color:rgba(221,123,99,.5)}
+.num-card .lbl{font-size:12px;font-weight:700;color:var(--text-mute);letter-spacing:.05em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.num-card .v{font-family:'JetBrains Mono',monospace;font-size:46px;font-weight:700;letter-spacing:-.02em;margin-top:8px;line-height:1}
+.num-card .v.q{color:var(--violet-light)}
+.num-card .v.c{color:var(--text)}
+.num-card .v.coral{color:var(--coral-light)}
+.num-card .std{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-dim);margin-top:6px}
+.num-card .meta{display:flex;justify-content:space-between;margin-top:14px;font-size:12px;color:var(--text-dim);font-family:'JetBrains Mono',monospace}
+.num-card .meta b{color:var(--text-mute);font-weight:700}
+
+/* =======================================================
+   Slide 6 — heatmaps
+   ======================================================= */
+.heatmaps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:32px;width:100%}
+.hm{background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;transition:transform .3s var(--easing),border-color .3s var(--easing)}
+.hm:hover{transform:translateY(-3px);border-color:var(--violet)}
+.hm img{width:100%;display:block;background:#fff}
+.hm .head{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);gap:6px}
+.hm .name{font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+.hm .l2{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--violet-light);font-weight:700}
+
+/* =======================================================
+   Slide 7 — loss curves
+   ======================================================= */
+.chart{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:24px;margin-top:30px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .legend{display:flex;justify-content:center;gap:22px;margin-top:14px;font-size:13px;color:var(--text-mute);flex-wrap:wrap}
+.chart .legend .swatch{display:inline-block;width:20px;height:3px;margin-right:8px;vertical-align:middle;border-radius:2px}
+
+/* SVG path draw animation */
+.draw-path{stroke-dasharray:2000;stroke-dashoffset:2000;transition:stroke-dashoffset 1.6s var(--easing-out)}
+.slide.active .draw-path{stroke-dashoffset:0}
+.slide.active .draw-path.delay-1{transition-delay:.3s}
+.slide.active .draw-path.delay-2{transition-delay:.5s}
+.slide.active .draw-path.delay-3{transition-delay:.7s}
+
+/* =======================================================
+   Slide 8 — HOM
+   ======================================================= */
+.hom-row{display:flex;gap:24px;align-items:stretch;margin-top:28px}
+.hom-card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:24px;flex:1;display:flex;flex-direction:column;gap:10px}
+.hom-card.win{border-color:var(--violet)}
+.hom-card .hd{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-mute)}
+.hom-card .v{font-family:'JetBrains Mono',monospace;font-size:54px;font-weight:700;color:var(--violet-light);line-height:1;margin-top:4px}
+.hom-card.dim .v{color:var(--coral-light)}
+.hom-card .d{font-size:13.5px;color:var(--text-mute);line-height:1.5}
+.hom-svg{width:100%;height:120px}
+
+/* =======================================================
+   Slide 9 — frozen / bars
+   ======================================================= */
+.bars{display:flex;flex-direction:column;gap:18px;margin-top:32px;max-width:900px}
+.bar-row{display:flex;align-items:center;gap:18px}
+.bar-row .lbl{font-weight:700;width:230px;font-size:15px}
+.bar-row .lbl small{color:var(--text-dim);font-weight:500;font-size:12px;display:block;font-family:'JetBrains Mono',monospace;margin-top:2px}
+.bar-track{flex:1;height:36px;background:var(--panel-2);border-radius:8px;border:1px solid var(--border);position:relative;overflow:hidden}
+.bar-fill{height:100%;border-radius:7px;transition:width 1.4s var(--easing-out);width:0;display:flex;align-items:center;padding:0 12px;font-family:'JetBrains Mono',monospace;font-size:12.5px;font-weight:700;color:#fff;justify-content:flex-end;background:linear-gradient(90deg,var(--violet-deep),var(--violet))}
+.bar-fill.dim{background:linear-gradient(90deg,#3a3a44,#5a5a66);color:var(--text-mute)}
+.bar-fill.coral{background:linear-gradient(90deg,#a85742,var(--coral))}
+.slide.active .bar-fill{transition-delay:.3s}
+
+/* =======================================================
+   Slide 10 — scalability sweep
+   ======================================================= */
+.scale-chart{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:28px;margin-top:30px}
+
+/* =======================================================
+   Slide 11 — scoreboard
+   ======================================================= */
+.score{display:grid;grid-template-columns:1fr auto 2fr;gap:10px;margin-top:32px;max-width:1200px}
+.score .row{display:contents}
+.score .row > *{padding:14px 18px;background:var(--panel);border:1px solid var(--border);display:flex;align-items:center;gap:10px;transition:border-color .3s var(--easing)}
+.score .row:hover > *{border-color:var(--border-soft)}
+.score .row .crit{font-size:14.5px;font-weight:600;color:var(--text);border-radius:10px 0 0 10px}
+.score .row .vt{justify-content:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:14px;border-radius:0;border-left:none;border-right:none;min-width:160px}
+.score .row .vt.yes{color:var(--violet-light)}
+.score .row .vt.no{color:var(--coral-light)}
+.score .row .vt.maybe{color:var(--text-mute)}
+.score .row .note{color:var(--text-mute);font-size:12.5px;border-radius:0 10px 10px 0;justify-content:flex-start}
+.checkmark,.crossmark,.tilde{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}
+.checkmark{background:rgba(86,72,237,.18);color:var(--violet-light);border:1px solid rgba(86,72,237,.5)}
+.crossmark{background:rgba(221,123,99,.16);color:var(--coral-light);border:1px solid rgba(221,123,99,.5)}
+.tilde{background:rgba(155,155,164,.14);color:var(--text-mute);border:1px solid var(--border-soft)}
+
+/* =======================================================
+   Slide 12 — verdict
+   ======================================================= */
+.verdict-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:34px;height:100%}
+.verdict-quote{font-size:clamp(38px,5.4vw,80px);font-weight:900;line-height:1.06;letter-spacing:-.03em;max-width:24ch;position:relative}
+.verdict-quote .neg{background:linear-gradient(135deg,var(--coral),#ff9676);-webkit-background-clip:text;background-clip:text;color:transparent}
+.verdict-quote::before{content:'\201C';position:absolute;left:-.6em;top:-.3em;font-size:1.6em;color:var(--violet-light);opacity:.4;font-family:Georgia,serif}
+.verdict-quote::after{content:'\201D';position:absolute;right:-.6em;bottom:-.55em;font-size:1.6em;color:var(--coral-light);opacity:.4;font-family:Georgia,serif}
+.verdict-sub{font-size:18px;color:var(--text-mute);max-width:50ch;line-height:1.55}
+
+/* =======================================================
+   Slide 13 — what's next
+   ======================================================= */
+.next-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:36px;max-width:1200px}
+.next-card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:26px;position:relative;overflow:hidden;transition:all .35s var(--easing)}
+.next-card:hover{transform:translateY(-3px);border-color:var(--violet)}
+.next-card .num{font-family:'JetBrains Mono',monospace;font-size:36px;font-weight:700;color:var(--violet-light);letter-spacing:-.02em}
+.next-card .t{font-size:18px;font-weight:800;margin-top:8px}
+.next-card .d{font-size:13.5px;color:var(--text-mute);margin-top:8px;line-height:1.55}
+
+/* =======================================================
+   Slide 14 — closing
+   ======================================================= */
+.closing{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:24px;height:100%}
+.closing-mark{width:120px;height:120px;border-radius:30px;display:block;box-shadow:0 24px 60px rgba(255,205,0,.35);object-fit:contain}
+.closing h2{font-size:clamp(48px,6vw,84px);font-weight:900;letter-spacing:-.025em}
+.closing .team{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.member{padding:8px 14px;background:var(--panel);border:1px solid var(--border-soft);border-radius:999px;font-size:13.5px;font-weight:600;color:var(--text-mute)}
+.closing .meta{font-size:13px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;letter-spacing:.04em;margin-top:14px}
+
+@media (max-width:920px){
+  .grid-6{grid-template-columns:1fr 1fr}
+  .heatmaps{grid-template-columns:1fr 1fr}
+  .next-grid{grid-template-columns:1fr}
+  .constraints{grid-template-columns:1fr 1fr}
+  .sandwich{min-width:0}
+  .sandwich-row{flex-direction:column;gap:10px}
+  .score{grid-template-columns:1fr}
+  .score .row > *{border-radius:8px;border:1px solid var(--border)}
+}
+
+/* =======================================================
+   Reproduced Circuit · Q_PINN_2 architecture slide
+   ======================================================= */
+.qpinn2-flow{margin-top:32px;display:flex;flex-direction:column;gap:30px;align-items:center}
+.flow-row{display:flex;align-items:stretch;gap:8px;flex-wrap:nowrap;justify-content:center;font-family:'JetBrains Mono',monospace}
+.flow-block{padding:14px 14px;border-radius:10px;font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;min-width:0;transition:transform .25s var(--easing)}
+.flow-block:hover{transform:translateY(-2px)}
+.flow-block.io{background:transparent;border:none;color:var(--text-mute);font-size:14px;padding:14px 4px}
+.flow-block.c{background:var(--panel-2);border:1px solid var(--border-soft);color:var(--text)}
+.flow-block.q{background:linear-gradient(135deg,var(--violet) 0%,var(--violet-deep) 100%);color:#fff;border:1px solid var(--violet);box-shadow:0 4px 16px rgba(86,72,237,.3)}
+.flow-block .tag{font-size:8.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.7;font-family:'Inter',sans-serif}
+.flow-arrow{display:grid;place-items:center;color:var(--violet-light);font-size:18px;flex-shrink:0;font-family:sans-serif;opacity:.7}
+.qcore{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 10px 6px;border:1px dashed rgba(86,72,237,.45);border-radius:16px;position:relative}
+.qcore-row{display:flex;align-items:stretch;gap:8px}
+.qcore-label{font-size:10px;color:var(--violet-light);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-family:'Inter',sans-serif}
+.bc-note{font-size:13px;color:var(--text-mute);text-align:center;font-family:'JetBrains Mono',monospace;border:1px dashed var(--border-soft);border-radius:8px;padding:10px 18px}
+.training-flow{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.train-step{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 22px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:240px;transition:border-color .25s var(--easing)}
+.train-step:hover{border-color:var(--violet)}
+.train-step .num{font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;color:var(--violet-light);line-height:1}
+.train-step .title{font-size:16px;font-weight:800;letter-spacing:-.01em}
+.train-step .meta{font-size:12px;color:var(--text-mute);font-family:'JetBrains Mono',monospace}
+</style>
+</head>
+<body>
+
+<!-- top: section progress bars (one per main section) -->
+<div class="section-bars" id="sectionBars"></div>
+
+<!-- top: continuous progress line (kept) -->
+<div class="progress" id="progress" style="width:7%"></div>
+
+<!-- top-right: brand -->
+<div class="brand">
+  <img class="brand-img" src="../logo.svg" alt="Photo Fridge logo">
+  <span>Photo Fridge</span>
+</div>
+
+<!-- bottom-left: footer logo on every slide -->
+<a class="footer-logo" href="#" id="footerLogo" title="Photo Fridge">
+  <img src="../logo.svg" alt="Photo Fridge">
+  <span>Photo Fridge</span>
+</a>
+
+<!-- left/right click zones for keyboard-free navigation -->
+<div class="click-zone left" id="clickLeft" role="button" tabindex="0" aria-label="Previous slide">
+  <div class="arrow">&larr;</div>
+</div>
+<div class="click-zone right" id="clickRight" role="button" tabindex="0" aria-label="Next slide">
+  <div class="arrow">&rarr;</div>
+</div>
+
+<div class="deck">
+
+<!-- ========== Slide 1 — Title ========== -->
+<section class="slide s-title active" id="s1">
+  <div class="aurora"></div>
+  <div class="reveal" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+    <img class="team-mark" src="../logo.svg" alt="Photo Fridge logo">
+    <div>
+      <div class="eyebrow">ETH Quantum Hackathon &middot; 2026</div>
+      <div style="font-size:14px;color:var(--text-mute);font-weight:600">Quandela Challenge</div>
+    </div>
+    <span style="width:1px;height:48px;background:var(--border-soft);margin:0 8px"></span>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:9.5px;font-weight:700;color:var(--text-dim);letter-spacing:.12em;text-transform:uppercase">Challenge by</div>
+      <img src="../quandela_logo.png" alt="Quandela" class="quandela-mark">
+    </div>
+  </div>
+  <h1 class="big reveal">
+    Are Quantum<br>PINNs <em>actually<br>doing</em><span class="question-mark">?</span>
+  </h1>
+  <div class="lead reveal" style="max-width:36em">
+    A controlled investigation of whether the photonic quantum layer in a hybrid QPINN
+    contributes anything a same-size classical block can&rsquo;t.
+  </div>
+  <div class="meta reveal">
+    <span class="badge">MerLin &middot; Photonic DV</span>
+    <span class="badge alt">1D Heat Equation</span>
+    <span class="badge alt">5 seeds &times; 5,000 epochs</span>
+  </div>
+</section>
+
+<!-- ========== Slide 2 — Challenge ========== -->
+<section class="slide" id="s2">
+  <div class="kicker reveal">The central question</div>
+  <h2 class="quote reveal">
+    Does the quantum component <span class="pop">actually contribute</span> &mdash; or is it theoretical decoration?
+  </h2>
+  <div class="constraints reveal">
+    <div class="constraint">
+      <div class="num">01</div>
+      <div class="t">Reproduce</div>
+      <div class="d">Reimplement the reference QPINN as faithfully as possible on MerLin.</div>
+    </div>
+    <div class="constraint">
+      <div class="num">02</div>
+      <div class="t">Compare fairly</div>
+      <div class="d">Build a parameter-matched classical control. Same architecture, only the middle changes.</div>
+    </div>
+    <div class="constraint">
+      <div class="num">03</div>
+      <div class="t">Probe quantumness</div>
+      <div class="d">Surgical and retrained ablations. Is the photonic resource doing real work?</div>
+    </div>
+    <div class="constraint">
+      <div class="num">04</div>
+      <div class="t">Answer honestly</div>
+      <div class="d">A clean negative result, well controlled, beats a sketchy positive one.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Slide 3 — Six models ========== -->
+<section class="slide" id="s3">
+  <div class="kicker reveal">Methodology</div>
+  <h2 class="h2 reveal">Six models &middot; one PDE &middot; same evaluation grid</h2>
+  <div class="lead reveal">
+    All on the 1-D heat equation. We change the operation in the middle of the network and hold
+    everything else constant.
+  </div>
+  <div class="grid-6 reveal">
+    <div class="model-card c">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h6l3-6 3 12 3-6h3"/></svg>
+      </div>
+      <div>
+        <div class="role">Reference</div>
+        <div class="name">Ground Truth</div>
+      </div>
+      <div class="desc">Analytic solution e<sup>&minus;&alpha;&pi;&sup2;t</sup> sin(&pi;x) of the heat equation. The target every model approximates.</div>
+      <div class="badge">analytic</div>
+    </div>
+
+    <div class="model-card c">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18"/></svg>
+      </div>
+      <div>
+        <div class="role">Classical baseline</div>
+        <div class="name">Direct PINN</div>
+      </div>
+      <div class="desc">Flat MLP, depth 4 &times; hidden 32. Computes &part;&sup2;u/&part;x&sup2; via direct second-order autograd.</div>
+      <div class="badge">3,297 params</div>
+    </div>
+
+    <div class="model-card c">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><path d="M8 12h2M14 12h2"/></svg>
+      </div>
+      <div>
+        <div class="role">Classical baseline</div>
+        <div class="name">Auxiliary PINN</div>
+      </div>
+      <div class="desc">Same flat MLP, returns [u, &ucirc;<sub>x</sub>]. Residual uses one autograd pass instead of two.</div>
+      <div class="badge">3,298 params</div>
+    </div>
+
+    <div class="model-card q">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h6l6 12h6M3 18h6l6-12h6"/></svg>
+      </div>
+      <div>
+        <div class="role">Candidate</div>
+        <div class="name">Auxiliary QPINN</div>
+      </div>
+      <div class="desc">Sandwich &middot; feature_map &rarr; MerLin photonic layer &rarr; readout. 4 modes / 2 photons.</div>
+      <div class="badge">270 (40 quantum)</div>
+    </div>
+
+    <div class="model-card q">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h4l4 12h4l4-12h2M3 18h4M19 6h2"/></svg>
+      </div>
+      <div>
+        <div class="role">Paper recipe</div>
+        <div class="name">Reproduced Circuit</div>
+      </div>
+      <div class="desc">Two stacked MerLin layers + paper training recipe. Sobol + cosine + grad clip.</div>
+      <div class="badge">4,906 (80 quantum)</div>
+    </div>
+
+    <div class="model-card coral">
+      <div class="icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg>
+      </div>
+      <div>
+        <div class="role" style="color:var(--coral-light)">The control</div>
+        <div class="name">Matched MLP</div>
+      </div>
+      <div class="desc">Same sandwich, MerLin layer replaced by tiny classical MLP &mdash; exactly 40 trainable params.</div>
+      <div class="badge">270 (0 quantum)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Slide 4 — Methodology / sandwich diagram ========== -->
+<section class="slide" id="s4">
+  <div class="kicker reveal">The clean A/B test</div>
+  <h2 class="h2 reveal">Same bread. Different filling.</h2>
+  <div class="lead reveal">
+    Q_PINN and the Matched MLP share the entire surrounding architecture &mdash; feature map (116 params),
+    readout (114 params), hard BC, optimiser, learning rate, seeds.
+    <strong style="color:var(--text)">The only variable is what sits in the middle.</strong>
+  </div>
+
+  <div style="margin-top:30px;display:flex;flex-direction:column;gap:42px" class="reveal">
+    <div class="sandwich-row">
+      <div class="row-name">Auxiliary QPINN</div>
+      <div class="sandwich">
+        <div class="blk feature">feature_map &middot; 116</div>
+        <div class="blk middle q">
+          <span class="label">Quantum middle</span>
+          MerLin photonic &middot; 40
+        </div>
+        <div class="blk readout">readout &middot; 114</div>
+      </div>
+    </div>
+
+    <div class="sandwich-row">
+      <div class="row-name" style="color:var(--coral-light)">Matched MLP</div>
+      <div class="sandwich" style="border-color:rgba(221,123,99,.4)">
+        <div class="blk feature">feature_map &middot; 116</div>
+        <div class="blk middle c">
+          <span class="label" style="color:var(--coral-light)">Classical middle</span>
+          tiny MLP 4&rarr;4&rarr;4 &middot; 40
+        </div>
+        <div class="blk readout">readout &middot; 114</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="reveal" style="margin-top:34px;font-size:14px;color:var(--text-mute);font-style:italic">
+    If they reach different accuracies, the difference can only come from the middle block &mdash; not the architecture, not the parameter count.
+  </div>
+</section>
+
+<!-- ========== Slide 4b — Reproduced Circuit architecture (illustration) ========== -->
+<section class="slide" id="sArch">
+  <div class="kicker reveal">Reproduced Circuit &middot; Q_PINN_2</div>
+  <h2 class="h2 reveal">Data re-uploading sandwich</h2>
+
+  <div class="reveal" style="display:flex;justify-content:center;margin-top:30px">
+    <img src="qpinn2_arch.svg" alt="Q_PINN_2 architecture diagram" style="width:100%;max-width:1100px;height:auto;display:block">
+  </div>
+</section>
+
+<!-- ========== Slide 5 — Headline numbers ========== -->
+<section class="slide" id="s5">
+  <div class="kicker reveal">Headline result &middot; 5,000 epochs &times; 5 seeds</div>
+  <h2 class="h2 reveal">At fair budget &middot; same accuracy. <span style="color:var(--coral-light)">No measurable advantage.</span></h2>
+  <div class="numbers reveal">
+    <div class="num-card">
+      <div class="lbl"><span class="dot-c"></span>Direct PINN</div>
+      <div class="v c">6.15<span style="font-size:24px;color:var(--text-dim)">e&minus;3</span></div>
+      <div class="std">&plusmn; 3.31e&minus;3</div>
+      <div class="meta"><span><b>3,297</b> params</span><span><b>16.6</b> s/seed</span></div>
+    </div>
+    <div class="num-card">
+      <div class="lbl"><span class="dot-q"></span>Auxiliary QPINN</div>
+      <div class="v q">4.83<span style="font-size:24px;color:var(--text-dim)">e&minus;3</span></div>
+      <div class="std">&plusmn; 1.79e&minus;3</div>
+      <div class="meta"><span><b>270</b> params (40 q)</span><span><b>189.6</b> s/seed</span></div>
+    </div>
+    <div class="num-card win">
+      <div class="lbl" style="color:var(--coral-light)">Matched MLP &mdash; the control</div>
+      <div class="v coral">4.41<span style="font-size:24px;opacity:.65">e&minus;3</span></div>
+      <div class="std">&plusmn; 1.54e&minus;3</div>
+      <div class="meta"><span><b>270</b> params</span><span><b>12.6</b> s/seed</span></div>
+    </div>
+    <div class="num-card">
+      <div class="lbl"><span class="dot-q"></span>Reproduced Circuit</div>
+      <div class="v q">1.32<span style="font-size:24px;color:var(--text-dim)">e&minus;3</span></div>
+      <div class="std">&plusmn; 6.31e&minus;4</div>
+      <div class="meta"><span><b>4,906</b> params (80 q)</span><span><b>390.8</b> s/seed</span></div>
+    </div>
+  </div>
+  <div class="reveal" style="margin-top:24px;font-size:14.5px;color:var(--text-mute);max-width:80ch">
+    Q_PINN and Matched MLP are <strong style="color:var(--coral-light)">statistically tied</strong> &mdash; the matched control even edges out the quantum sandwich on the mean. The quantum middle costs ~15&times; more wall-clock with no compensating benefit.
+  </div>
+</section>
+
+<!-- ========== Slide 6 — Heatmaps ========== -->
+<section class="slide" id="s6">
+  <div class="kicker reveal">Visual evidence &middot; mean prediction vs analytic truth</div>
+  <h2 class="h2 reveal">All four converge to the same surface.</h2>
+  <div class="heatmaps reveal">
+    <div class="hm">
+      <div class="head"><div class="name"><span class="dot-c"></span>Direct PINN</div><div class="l2">6.15e&minus;3</div></div>
+      <img src="../artifacts/classical_mlp_pred.png" alt="Direct PINN prediction">
+    </div>
+    <div class="hm">
+      <div class="head"><div class="name"><span class="dot-q"></span>Auxiliary QPINN</div><div class="l2">4.83e&minus;3</div></div>
+      <img src="../artifacts/merlin_qpinn_pred.png" alt="Auxiliary QPINN prediction">
+    </div>
+    <div class="hm" style="border-color:rgba(221,123,99,.5)">
+      <div class="head"><div class="name"><span style="background:var(--coral)" class="dot-q"></span>Matched MLP</div><div class="l2" style="color:var(--coral-light)">4.41e&minus;3</div></div>
+      <img src="../artifacts/matched_mlp_pred.png" alt="Matched MLP prediction">
+    </div>
+    <div class="hm">
+      <div class="head"><div class="name"><span class="dot-q"></span>Reproduced Circuit</div><div class="l2">1.32e&minus;3</div></div>
+      <img src="../artifacts/qpinn_2_pred.png" alt="Reproduced Circuit prediction">
+    </div>
+  </div>
+  <div class="reveal" style="margin-top:14px;display:flex;align-items:center;gap:14px;color:var(--text-mute);font-size:13.5px">
+    Each cell shows the mean prediction across 5 seeds. The differences live in the residual error map &mdash; see the dashboard for the side-by-side error maps with shared colour scale.
+  </div>
+</section>
+
+<!-- ========== Slide 7 — Loss curves ========== -->
+<section class="slide" id="s7">
+  <div class="kicker reveal">Convergence behaviour</div>
+  <h2 class="h2 reveal">Q_PINN converges fast &mdash; then plateaus while classical catches up.</h2>
+  <div class="chart reveal">
+    <svg viewBox="0 0 800 320" preserveAspectRatio="none">
+      <g stroke="#1F1F26" stroke-width="1" fill="none">
+        <line x1="50" y1="40" x2="780" y2="40"/>
+        <line x1="50" y1="100" x2="780" y2="100"/>
+        <line x1="50" y1="160" x2="780" y2="160"/>
+        <line x1="50" y1="220" x2="780" y2="220"/>
+        <line x1="50" y1="280" x2="780" y2="280"/>
+      </g>
+      <g fill="#6E6E76" font-family="JetBrains Mono" font-size="10">
+        <text x="42" y="44" text-anchor="end">10&#8304;</text>
+        <text x="42" y="104" text-anchor="end">10&#8315;&sup1;</text>
+        <text x="42" y="164" text-anchor="end">10&#8315;&sup2;</text>
+        <text x="42" y="224" text-anchor="end">10&#8315;&sup3;</text>
+        <text x="42" y="284" text-anchor="end">10&#8315;&#8308;</text>
+      </g>
+      <g fill="#6E6E76" font-family="JetBrains Mono" font-size="10" text-anchor="middle">
+        <text x="50" y="304">0</text>
+        <text x="195" y="304">1k</text>
+        <text x="340" y="304">2k</text>
+        <text x="486" y="304">3k</text>
+        <text x="632" y="304">4k</text>
+        <text x="775" y="304">5k</text>
+      </g>
+      <path d="M50,80 C90,90 130,110 170,130 C210,150 260,170 320,190 C400,210 480,225 560,235 C640,245 720,250 780,253"
+            stroke="#BFBFBF" stroke-width="2.5" fill="none" class="draw-path"/>
+      <path d="M50,55 C70,90 90,140 120,180 C160,210 220,235 290,250 C370,260 460,265 560,265 C640,265 720,265 780,266"
+            stroke="#5648ED" stroke-width="3" fill="none" class="draw-path delay-1"/>
+      <path d="M50,60 C90,140 110,200 160,210 C220,220 280,225 340,235 C420,250 500,260 580,265 C660,268 720,270 780,272"
+            stroke="#DD7B63" stroke-width="2.5" stroke-dasharray="6,4" fill="none" class="draw-path delay-2"/>
+      <path d="M50,50 C90,80 130,140 180,180 C230,210 290,235 360,255 C440,270 520,278 620,283 C700,286 750,288 780,289"
+            stroke="#9A91F4" stroke-width="2.5" fill="none" class="draw-path delay-3"/>
+    </svg>
+    <div class="legend">
+      <span><span class="swatch" style="background:#BFBFBF"></span>Direct PINN</span>
+      <span><span class="swatch" style="background:#5648ED"></span>Auxiliary QPINN</span>
+      <span><span class="swatch" style="background:#DD7B63"></span>Matched MLP</span>
+      <span><span class="swatch" style="background:#9A91F4"></span>Reproduced Circuit</span>
+    </div>
+  </div>
+  <div class="reveal" style="margin-top:18px;font-size:14.5px;color:var(--text-mute)">
+    Q_PINN's lead in the first ~100 epochs evaporates by ~3,000 epochs. The Reproduced Circuit (paper recipe + bigger architecture) drives the loss an order of magnitude lower than the rest.
+  </div>
+</section>
+
+<!-- ========== Slide 8 — HOM ========== -->
+<section class="slide" id="s8">
+  <div class="kicker reveal">Is it quantum? &middot; sanity check</div>
+  <h2 class="h2 reveal">Hong-Ou-Mandel &mdash; the canonical photonic interference signature.</h2>
+  <div class="lead reveal">
+    Two indistinguishable photons hitting a 50/50 beam splitter from opposite inputs <strong>never</strong>
+    come out separately &mdash; they always bunch. P(coincidence) &rarr; 0 is uniquely quantum.
+  </div>
+  <div class="hom-row reveal">
+    <div class="hom-card win">
+      <div class="hd">50/50 Beam splitter</div>
+      <svg class="hom-svg" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid meet">
+        <line x1="20" y1="30" x2="80" y2="30" stroke="#5648ED" stroke-width="2"/>
+        <line x1="20" y1="70" x2="80" y2="70" stroke="#5648ED" stroke-width="2"/>
+        <rect x="80" y="20" width="40" height="60" rx="4" fill="#1F1A4A" stroke="#5648ED" stroke-width="1.5"/>
+        <text x="100" y="55" text-anchor="middle" fill="#9A91F4" font-family="JetBrains Mono" font-size="11" font-weight="bold">50/50</text>
+        <line x1="120" y1="30" x2="180" y2="30" stroke="#2B2B33" stroke-width="2" stroke-dasharray="4,3"/>
+        <line x1="120" y1="70" x2="180" y2="70" stroke="#2B2B33" stroke-width="2" stroke-dasharray="4,3"/>
+        <circle cx="35" cy="30" r="5" fill="#5648ED"/>
+        <circle cx="35" cy="70" r="5" fill="#5648ED"/>
+        <circle cx="155" cy="30" r="5" fill="#2B2B33"/>
+        <circle cx="155" cy="70" r="5" fill="#2B2B33"/>
+        <text x="100" y="14" text-anchor="middle" fill="#9A91F4" font-size="10" font-family="JetBrains Mono">photons in</text>
+        <text x="155" y="92" text-anchor="middle" fill="#6E6E76" font-size="10" font-family="JetBrains Mono">never coincident</text>
+      </svg>
+      <div class="hd" style="color:var(--violet-light)">P(coincidence)</div>
+      <div class="v">&asymp; 0.00</div>
+      <div class="d">Two-photon interference is real and present.</div>
+    </div>
+
+    <div class="hom-card dim">
+      <div class="hd">Identity (no mode mixing)</div>
+      <svg class="hom-svg" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid meet">
+        <line x1="20" y1="30" x2="180" y2="30" stroke="#6E6E76" stroke-width="2"/>
+        <line x1="20" y1="70" x2="180" y2="70" stroke="#6E6E76" stroke-width="2"/>
+        <circle cx="35" cy="30" r="5" fill="#5648ED"/>
+        <circle cx="35" cy="70" r="5" fill="#5648ED"/>
+        <circle cx="155" cy="30" r="5" fill="#5648ED"/>
+        <circle cx="155" cy="70" r="5" fill="#5648ED"/>
+      </svg>
+      <div class="hd">P(coincidence)</div>
+      <div class="v">&asymp; 1.00</div>
+      <div class="d">Photons pass through untouched. No HOM dip &mdash; no quantum interference.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Slide 9 — Frozen quantum ========== -->
+<section class="slide" id="s9">
+  <div class="kicker reveal">Retrained ablation &middot; "is it quantum?"</div>
+  <h2 class="h2 reveal">Freeze the photonic layer at random init. <span style="color:var(--violet-light)">Still works.</span></h2>
+  <div class="lead reveal">
+    Cached: 3 seeds &times; 1,500 epochs from <code style="color:var(--violet-light);font-family:JetBrains Mono">results/frozen_quantum.json</code>.
+    The classical wrapping does most of the work.
+  </div>
+
+  <div class="bars reveal">
+    <div class="bar-row">
+      <div class="lbl">Trainable Q_PINN<small>270 trainable params</small></div>
+      <div class="bar-track"><div class="bar-fill" style="width:75%">6.33e&minus;3 &plusmn; 1.38e&minus;3</div></div>
+    </div>
+    <div class="bar-row">
+      <div class="lbl" style="color:var(--text-mute)">Frozen MerLin<small>only feature_map + readout train &middot; 230 params</small></div>
+      <div class="bar-track"><div class="bar-fill dim" style="width:100%">8.48e&minus;3 &plusmn; 2.11e&minus;3</div></div>
+    </div>
+  </div>
+
+  <div class="reveal" style="margin-top:32px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:1100px">
+    <div class="card"><div class="label">Ratio (frozen / trainable)</div><div style="font-family:JetBrains Mono;font-size:32px;font-weight:700;color:var(--violet-light)">1.34&times;</div></div>
+    <div class="card"><div class="label">Trainable photonic params</div><div style="font-family:JetBrains Mono;font-size:32px;font-weight:700;color:var(--text)">40</div></div>
+    <div class="card"><div class="label">Implication</div><div style="color:var(--text-mute);font-size:14px;line-height:1.5;margin-top:4px">A random photonic feature map plus classical regression learns the heat equation almost as well &mdash; same conclusion as the parameter-matched MLP.</div></div>
+  </div>
+</section>
+
+<!-- ========== Slide 10 — Scalability sweep ========== -->
+<section class="slide" id="s10">
+  <div class="kicker reveal">Scalability &middot; 3 photons &middot; modes 3 &rarr; 15</div>
+  <h2 class="h2 reveal">More photonic resources don't translate to better accuracy.</h2>
+
+  <div class="scale-chart reveal">
+    <svg viewBox="0 0 800 280" preserveAspectRatio="none" style="width:100%;height:auto">
+      <g stroke="#1F1F26" stroke-width="1" fill="none">
+        <line x1="60" y1="40" x2="780" y2="40"/>
+        <line x1="60" y1="100" x2="780" y2="100"/>
+        <line x1="60" y1="160" x2="780" y2="160"/>
+        <line x1="60" y1="220" x2="780" y2="220"/>
+      </g>
+      <g fill="#6E6E76" font-family="JetBrains Mono" font-size="10">
+        <text x="52" y="44" text-anchor="end">10&#8315;&sup1;</text>
+        <text x="52" y="104" text-anchor="end">10&#8315;&sup2;</text>
+        <text x="52" y="164" text-anchor="end">10&#8315;&sup3;</text>
+        <text x="52" y="224" text-anchor="end">10&#8315;&#8308;</text>
+      </g>
+      <g fill="#6E6E76" font-family="JetBrains Mono" font-size="10" text-anchor="middle">
+        <text x="60" y="244">3</text>
+        <text x="120" y="244">4</text>
+        <text x="180" y="244">5</text>
+        <text x="240" y="244">6</text>
+        <text x="300" y="244">7</text>
+        <text x="360" y="244">8</text>
+        <text x="420" y="244">9</text>
+        <text x="480" y="244">10</text>
+        <text x="540" y="244">11</text>
+        <text x="600" y="244">12</text>
+        <text x="660" y="244">13</text>
+        <text x="720" y="244">14</text>
+        <text x="780" y="244">15</text>
+        <text x="420" y="266" font-size="11" font-weight="700" fill="#9A91F4">Number of modes</text>
+      </g>
+      <path d="M60,80 L120,72 L180,90 L240,75 L300,82 L360,70 L420,88 L480,76 L540,82 L600,78 L660,86 L720,80 L780,84"
+            stroke="#5648ED" stroke-width="2.5" fill="none" class="draw-path"/>
+      <g fill="#5648ED">
+        <circle cx="60" cy="80" r="4"/>
+        <circle cx="120" cy="72" r="4"/>
+        <circle cx="180" cy="90" r="4"/>
+        <circle cx="240" cy="75" r="4"/>
+        <circle cx="300" cy="82" r="4"/>
+        <circle cx="360" cy="70" r="4"/>
+        <circle cx="420" cy="88" r="4"/>
+        <circle cx="480" cy="76" r="4"/>
+        <circle cx="540" cy="82" r="4"/>
+        <circle cx="600" cy="78" r="4"/>
+        <circle cx="660" cy="86" r="4"/>
+        <circle cx="720" cy="80" r="4"/>
+        <circle cx="780" cy="84" r="4"/>
+      </g>
+      <line x1="60" y1="78" x2="780" y2="82" stroke="#DD7B63" stroke-width="1.6" stroke-dasharray="6,4" class="draw-path delay-2"/>
+    </svg>
+  </div>
+
+  <div class="reveal" style="margin-top:22px;display:flex;gap:18px;align-items:center;font-size:14.5px;color:var(--text-mute);flex-wrap:wrap">
+    <span><span class="dot-q"></span> Per-mode rel. L&sup2;</span>
+    <span style="color:var(--coral-light)"><span style="display:inline-block;width:12px;height:2px;background:var(--coral);margin-right:6px;border-radius:2px;vertical-align:middle"></span>Trend (essentially flat)</span>
+    <span style="margin-left:auto;font-style:italic">150 epochs / config &middot; 3 photons &middot; brickwork mesh + orthogonal x/t encoding</span>
+  </div>
+</section>
+
+<!-- ========== Slide 11 — Scoreboard ========== -->
+<section class="slide" id="s11">
+  <div class="kicker reveal">Quantum advantage &middot; honest scoreboard</div>
+  <h2 class="h2 reveal">Six criteria. <span style="color:var(--coral-light)">Five "no", one "yes &mdash; but with a catch".</span></h2>
+
+  <div class="score reveal">
+    <div class="row">
+      <div class="crit">Lower MSE than strong classical baseline</div>
+      <div class="vt maybe"><span class="tilde">~</span> tied</div>
+      <div class="note">Q_PINN beats Direct PINN on the mean &mdash; but matched MLP is tied. Error bars overlap.</div>
+    </div>
+    <div class="row">
+      <div class="crit">Faster convergence</div>
+      <div class="vt yes"><span class="checkmark">&#10003;</span> early</div>
+      <div class="note">Faster in the first ~100 epochs only. Same fixed point.</div>
+    </div>
+    <div class="row">
+      <div class="crit">Faster training (wall-clock)</div>
+      <div class="vt no"><span class="crossmark">&times;</span> ~15&times; slower</div>
+      <div class="note">Photonic middle costs 189 s/seed vs the matched MLP's 13 s/seed.</div>
+    </div>
+    <div class="row">
+      <div class="crit">Fewer trainable parameters</div>
+      <div class="vt yes"><span class="checkmark">&#10003;</span> yes</div>
+      <div class="note">270 vs 3,297 &mdash; but the matched 270-param MLP gets there too. Architectural, not quantum.</div>
+    </div>
+    <div class="row">
+      <div class="crit">Provably uses non-classical resource</div>
+      <div class="vt no"><span class="crossmark">&times;</span> simulable</div>
+      <div class="note">4 modes / 2 photons / depth 1 sits firmly in the boson-sampling-tractable regime.</div>
+    </div>
+    <div class="row">
+      <div class="crit">Scaling translates to better accuracy</div>
+      <div class="vt no"><span class="crossmark">&times;</span> flat</div>
+      <div class="note">Sweep across modes 3 &rarr; 15 / 3 photons shows essentially no trend.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== Slide 12 — Verdict ========== -->
+<section class="slide" id="s12">
+  <div class="verdict-wrap">
+    <div class="kicker reveal" style="background:rgba(221,123,99,.12);border-color:rgba(221,123,99,.4);color:var(--coral-light)">Bottom line</div>
+    <p class="verdict-quote reveal">
+      The MerLin quantum layer does <span class="neg">not</span> provide a measurable accuracy advantage over a parameter-matched classical block.
+    </p>
+    <p class="verdict-sub reveal">
+      It costs roughly 15&times; more wall-clock to train. The wins observed at short budgets were artifacts of training time, not of quantumness. A clean, controlled negative result for the regime tested.
+    </p>
+  </div>
+</section>
+
+<!-- ========== Slide 13 — What would change our mind ========== -->
+<section class="slide" id="s13">
+  <div class="kicker reveal">What would change our mind</div>
+  <h2 class="h2 reveal">The path from "no advantage" to "yes, here's why".</h2>
+  <div class="next-grid reveal">
+    <div class="next-card">
+      <div class="num">01</div>
+      <div class="t">Stiffer PDEs</div>
+      <div class="d">Burgers, Allen-Cahn, multi-dim Schr&ouml;dinger. The heat equation is the easiest target &mdash; quantum models may earn their keep on harder problems.</div>
+    </div>
+    <div class="next-card">
+      <div class="num">02</div>
+      <div class="t">Beyond the simulable boundary</div>
+      <div class="d">More modes, more photons, deeper interferometers. Push past the regime where boson-sampling permanents are classically tractable.</div>
+    </div>
+    <div class="next-card">
+      <div class="num">03</div>
+      <div class="t">Real photonic hardware</div>
+      <div class="d">Run inference on Quandela Cloud. Characterise robustness against shot noise, photon loss, detector imperfections.</div>
+    </div>
+  </div>
+  <div class="reveal" style="margin-top:32px;font-size:14.5px;color:var(--text-mute);font-style:italic;max-width:80ch">
+    Until those experiments are run, we report a clean negative result for the regime we tested &mdash; properly controlled, properly seeded, properly compared.
+  </div>
+</section>
+
+<!-- ========== Slide 14 — Closing ========== -->
+<section class="slide" id="s14">
+  <div class="closing">
+    <img class="closing-mark reveal" src="../logo.svg" alt="Photo Fridge logo">
+    <div class="reveal" style="display:flex;flex-direction:column;align-items:center;gap:14px">
+      <div class="kicker">Photo Fridge</div>
+      <h2>Thank you</h2>
+    </div>
+    <p class="reveal" style="font-size:18px;color:var(--text-mute);max-width:50ch">
+      Questions, criticism, and pushback all welcome &mdash; this is a deliberately negative result and we'd love to hear what would falsify it.
+    </p>
+    <div class="team reveal">
+      <span class="member">Member 1</span>
+      <span class="member">Member 2</span>
+      <span class="member">Member 3</span>
+      <span class="member">Member 4</span>
+    </div>
+    <div class="meta reveal">ETH Quantum Hackathon &middot; 2026 &middot; Quandela Challenge</div>
+  </div>
+</section>
+
+</div><!-- /deck -->
+
+<!-- HUD -->
+<div class="hud">
+  <span class="hint">&larr;</span>
+  <div class="dots" id="dots"></div>
+  <span class="hint">&rarr;</span>
+</div>
+
+<script>
+const slides = Array.from(document.querySelectorAll('.slide'));
+let current = 0;
+const total = slides.length;
+
+// ----- Section structure (slides are 0-indexed) -----
+const SECTIONS = [
+  { name: 'Intro',           from: 0,  to: 1  },   // Title, Challenge
+  { name: 'Models',          from: 2,  to: 4  },   // Six models, Methodology, Q_PINN_2 arch
+  { name: 'Results',         from: 5,  to: 7  },   // Numbers, Heatmaps, Loss curves
+  { name: 'Is it quantum?',  from: 8,  to: 10 },   // HOM, Frozen, Scalability
+  { name: 'Advantage?',      from: 11, to: 11 },   // Scoreboard
+  { name: 'Verdict',         from: 12, to: 14 },   // Verdict, Next, Closing
+];
+
+// Build section bars (proportional to slide count per section, with always-visible labels)
+const sectionBarsHost = document.getElementById('sectionBars');
+SECTIONS.forEach(s => {
+  const wrap = document.createElement('div');
+  wrap.className = 'section-bar';
+  wrap.style.flexGrow = (s.to - s.from + 1);
+  wrap.addEventListener('click', () => goto(s.from));
+  const fill = document.createElement('div');
+  fill.className = 'bar';
+  const name = document.createElement('div');
+  name.className = 'name';
+  name.textContent = s.name;
+  wrap.appendChild(fill);
+  wrap.appendChild(name);
+  sectionBarsHost.appendChild(wrap);
+});
+const sectionBarEls = Array.from(sectionBarsHost.children);
+
+function updateSectionBars(idx) {
+  SECTIONS.forEach((s, i) => {
+    const wrap = sectionBarEls[i];
+    const fillEl = wrap.querySelector('.bar');
+    wrap.classList.remove('passed', 'current');
+    if (idx > s.to) {
+      fillEl.style.setProperty('--fill', '100%');
+      wrap.classList.add('passed');
+    } else if (idx >= s.from) {
+      const within = (idx - s.from + 1) / (s.to - s.from + 1);
+      fillEl.style.setProperty('--fill', `${within * 100}%`);
+      wrap.classList.add('current');
+    } else {
+      fillEl.style.setProperty('--fill', '0%');
+    }
+  });
+}
+
+// Build dot navigation in HUD
+const dotsHost = document.getElementById('dots');
+slides.forEach((_, i) => {
+  const d = document.createElement('span');
+  d.className = 'dot' + (i === 0 ? ' active' : '');
+  d.style.cursor = 'pointer';
+  d.addEventListener('click', () => goto(i));
+  dotsHost.appendChild(d);
+});
+
+// Click zones — left = back, right = forward
+const clickLeft  = document.getElementById('clickLeft');
+const clickRight = document.getElementById('clickRight');
+clickLeft.addEventListener('click', () => goto(current - 1));
+clickRight.addEventListener('click', () => goto(current + 1));
+[clickLeft, clickRight].forEach(z => z.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); z.click(); }
+}));
+
+// Footer logo: prevent default link navigation
+document.getElementById('footerLogo').addEventListener('click', e => e.preventDefault());
+
+function goto(i) {
+  if (i < 0 || i >= total || i === current) return;
+  const direction = i > current ? 'forward' : 'back';
+  slides.forEach((s, idx) => {
+    s.classList.remove('active', 'left');
+    if (idx === i) s.classList.add('active');
+    else if (direction === 'forward' ? idx < i : idx > i) s.classList.add('left');
+  });
+  current = i;
+  document.getElementById('progress').style.width = `${((i + 1) / total) * 100}%`;
+  Array.from(dotsHost.children).forEach((d, idx) => d.classList.toggle('active', idx === i));
+  updateSectionBars(i);
+  clickLeft.classList.toggle('disabled', i === 0);
+  clickRight.classList.toggle('disabled', i === total - 1);
+}
+
+// Initial state
+updateSectionBars(0);
+clickLeft.classList.add('disabled');
+
+document.addEventListener('keydown', e => {
+  switch (e.key) {
+    case 'ArrowRight': case ' ': case 'PageDown': case 'Enter':
+      e.preventDefault(); goto(Math.min(total - 1, current + 1)); break;
+    case 'ArrowLeft': case 'PageUp':
+      e.preventDefault(); goto(Math.max(0, current - 1)); break;
+    case 'Home':
+      e.preventDefault(); goto(0); break;
+    case 'End':
+      e.preventDefault(); goto(total - 1); break;
+    case 'f': case 'F':
+      e.preventDefault();
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+      break;
+  }
+});
+
+let touchX0 = null;
+document.addEventListener('touchstart', e => { touchX0 = e.changedTouches[0].screenX; });
+document.addEventListener('touchend', e => {
+  if (touchX0 == null) return;
+  const dx = e.changedTouches[0].screenX - touchX0;
+  if (Math.abs(dx) > 60) goto(dx < 0 ? Math.min(total - 1, current + 1) : Math.max(0, current - 1));
+  touchX0 = null;
+});
+</script>
+
+</body>
+</html>

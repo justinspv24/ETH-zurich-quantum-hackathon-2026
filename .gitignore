@@ -1,0 +1,29 @@
+# Claude Code local config
+.claude/
+
+# Python virtual environments
+ETH/
+ETH_Quantum_Hackacthon_2026_Quandela/ETH/
+venv/
+.venv/
+env/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.ipynb_checkpoints/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+._*
+
+# Logs and temp
+*.log
+*.tmp

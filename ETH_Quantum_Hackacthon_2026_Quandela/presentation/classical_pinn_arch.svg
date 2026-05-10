@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" role="img" aria-label="Classical flat MLP architecture diagram">
+  <title>Classical PINN — flat MLP</title>
+  <style>
+    .lbl   { font: 700 14px Inter, system-ui, sans-serif; fill: #ffffff; }
+    .tag   { font: 700 9.5px Inter, system-ui, sans-serif; letter-spacing: 0.12em; }
+    .meta  { font: 11px "JetBrains Mono", monospace; fill: #BFBFBF; opacity: 0.7; }
+    .io    { font: 700 17px "JetBrains Mono", monospace; fill: #BFBFBF; }
+    .arr   { font: 24px sans-serif; fill: #9A91F4; opacity: 0.55; }
+    .bc    { font: 13.5px "JetBrains Mono", monospace; fill: #BFBFBF; }
+    .summary { font: 800 12px Inter, system-ui, sans-serif; letter-spacing: 0.16em; fill: #BFBFBF; }
+    .stt   { font: 800 19px Inter, system-ui, sans-serif; fill: #ffffff; }
+    .stm   { font: 12.5px "JetBrains Mono", monospace; fill: #BFBFBF; }
+  </style>
+
+  <!-- =================== Architecture row · 5 dense blocks =================== -->
+  <text class="io" x="40" y="148">(x, t)</text>
+  <text class="arr" x="105" y="148">&#8594;</text>
+
+  <!-- Hidden layer 1 -->
+  <rect x="130" y="90" width="160" height="118" rx="11" fill="#15151B" stroke="#2B2B33" stroke-width="1.5"/>
+  <text class="tag" x="210" y="120" text-anchor="middle" fill="#BFBFBF" opacity="0.55">DENSE</text>
+  <text class="lbl" x="210" y="152" text-anchor="middle">Linear &#183; Tanh</text>
+  <text class="meta" x="210" y="180" text-anchor="middle">2 &#8594; 32</text>
+  <text class="arr" x="298" y="148">&#8594;</text>
+
+  <!-- Hidden layer 2 -->
+  <rect x="320" y="90" width="160" height="118" rx="11" fill="#15151B" stroke="#2B2B33" stroke-width="1.5"/>
+  <text class="tag" x="400" y="120" text-anchor="middle" fill="#BFBFBF" opacity="0.55">DENSE</text>
+  <text class="lbl" x="400" y="152" text-anchor="middle">Linear &#183; Tanh</text>
+  <text class="meta" x="400" y="180" text-anchor="middle">32 &#8594; 32</text>
+  <text class="arr" x="488" y="148">&#8594;</text>
+
+  <!-- Hidden layer 3 -->
+  <rect x="510" y="90" width="160" height="118" rx="11" fill="#15151B" stroke="#2B2B33" stroke-width="1.5"/>
+  <text class="tag" x="590" y="120" text-anchor="middle" fill="#BFBFBF" opacity="0.55">DENSE</text>
+  <text class="lbl" x="590" y="152" text-anchor="middle">Linear &#183; Tanh</text>
+  <text class="meta" x="590" y="180" text-anchor="middle">32 &#8594; 32</text>
+  <text class="arr" x="678" y="148">&#8594;</text>
+
+  <!-- Hidden layer 4 -->
+  <rect x="700" y="90" width="160" height="118" rx="11" fill="#15151B" stroke="#2B2B33" stroke-width="1.5"/>
+  <text class="tag" x="780" y="120" text-anchor="middle" fill="#BFBFBF" opacity="0.55">DENSE</text>
+  <text class="lbl" x="780" y="152" text-anchor="middle">Linear &#183; Tanh</text>
+  <text class="meta" x="780" y="180" text-anchor="middle">32 &#8594; 32</text>
+  <text class="arr" x="868" y="148">&#8594;</text>
+
+  <!-- Output layer -->
+  <rect x="890" y="90" width="160" height="118" rx="11" fill="#15151B" stroke="#2B2B33" stroke-width="1.5"/>
+  <text class="tag" x="970" y="120" text-anchor="middle" fill="#BFBFBF" opacity="0.55">OUTPUT</text>
+  <text class="lbl" x="970" y="152" text-anchor="middle">Linear</text>
+  <text class="meta" x="970" y="180" text-anchor="middle">32 &#8594; 1</text>
+  <text class="arr" x="1058" y="148">&#8594;</text>
+
+  <!-- output -->
+  <text class="io" x="1090" y="153">u(x, t)</text>
+
+  <!-- Summary badge -->
+  <text class="summary" x="600" y="248" text-anchor="middle">3,297 TRAINABLE PARAMS &#183; ALL CLASSICAL &#183; DEPTH 4 &times; HIDDEN 32</text>
+
+  <!-- =================== Soft BC note =================== -->
+  <rect x="320" y="278" width="560" height="42" rx="10" fill="none" stroke="#2B2B33" stroke-width="1" stroke-dasharray="3,3"/>
+  <text class="bc" x="600" y="304" text-anchor="middle">boundaries enforced via the loss term &#8594; soft BC</text>
+
+  <!-- =================== Training row =================== -->
+  <rect x="350" y="370" width="500" height="135" rx="14" fill="#0F0F14" stroke="#1F1F26" stroke-width="1.5"/>
+  <text class="stt" x="378" y="412">Training &middot; single phase</text>
+  <text class="stm" x="378" y="442">5,000 epochs &middot; Adam &middot; lr 1e-3</text>
+  <text class="stm" x="378" y="468">no warm-up &middot; no schedule &middot; no checkpointing</text>
+</svg>

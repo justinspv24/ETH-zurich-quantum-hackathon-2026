@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="Photo Fridge logo">
+  <title>Photo Fridge</title>
+  <!-- Quandela violet rounded-square background -->
+  <rect x="0" y="0" width="64" height="64" rx="14" ry="14" fill="#5648ED"/>
+
+  <!-- Fridge silhouette (kept ink-black so the photon glyph stays legible) -->
+  <rect x="20" y="11" width="24" height="42" rx="3" ry="3" fill="#0B0B0E"/>
+
+  <!-- Freezer divider -->
+  <line x1="20" y1="22" x2="44" y2="22" stroke="#9A91F4" stroke-width="1.6"/>
+
+  <!-- Door handles -->
+  <rect x="22" y="14" width="1.8" height="6"  rx="0.9" fill="#9A91F4"/>
+  <rect x="22" y="26" width="1.8" height="14" rx="0.9" fill="#9A91F4"/>
+
+  <!-- Photon "inside" the fridge: dot + light waves -->
+  <circle cx="33" cy="40" r="2.6" fill="#9A91F4"/>
+  <path d="M28 36 q1.6 -1.4 3.2 0" stroke="#9A91F4" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <path d="M35 36 q1.6 -1.4 3.2 0" stroke="#9A91F4" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+  <path d="M30 45 q1.5 1.4 3 0"   stroke="#9A91F4" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+</svg>
