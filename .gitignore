@@ -27,3 +27,7 @@ Thumbs.db
 # Logs and temp
 *.log
 *.tmp
+
+# Large presentation source files (>100MB, exceed GitHub limit)
+quandela challenge/Quandela INTERNAL/PRESENTATIONS/FRIDAY - Company Presentation & Challenge Teaser/2026_05_08_Quandela_ETH_Hackathon.pptx
+quandela challenge/SHARED with Challengers/2026_05_08_Quandela_ETH_Hackathon_SHARED.pptx
